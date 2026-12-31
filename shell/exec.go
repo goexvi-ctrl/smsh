@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -28,11 +29,17 @@ func (s *Shell) runList(l *List, sio *IO) error {
 	for _, ao := range l.AndOrs {
 		if ao.Bg {
 			cl := s.clone()
-			cl.ctx, cl.running = s.base, &running{} // ^C is not for background jobs
+			cl.running = &running{} // ^C is not for background jobs
+			ctx, cancel := context.WithCancel(s.base)
+			cl.ctx = ctx
+			// A pipe without a reader ends the job, and not the stage that
+			// started it, which may have other things to do.
+			bio := (&IO{in: eofReader{}, out: sio.out, err: sio.err}).
+				endingPipes(func(context.CancelFunc) { cancel() })
 			s.bgWG.Add(1)
 			go func(ao *AndOr) {
 				defer s.bgWG.Done()
-				bio := (&IO{in: eofReader{}, out: sio.out, err: sio.err}).unwrapped()
+				defer cancel()
 				_ = cl.contained(bio, func() error { return cl.runAndOr(ao, bio) })
 			}(ao)
 			s.status = 0
@@ -83,37 +90,42 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 	} else {
 		var wg sync.WaitGroup
 		var prev io.Reader = sio.in
+		// What the stage closes when it is done. That is not sio.in: in
+		// "a | { b | c; d; }" the pipe from a is for d to read as well.
+		var myIn *io.PipeReader
 		var lastErr error
 		for i, cmd := range pl.Cmds {
 			isLast := i == len(pl.Cmds)-1
 			var pr *io.PipeReader
 			var pw *io.PipeWriter
 			var stdout io.Writer = sio.out
-			if !isLast {
-				pr, pw = io.Pipe()
-				stdout = pw
-			}
 			sh := s
+			end := func() {}
 			if !isLast {
+				// A context of its own, so that a stage whose reader has gone
+				// ends without the rest of the pipeline.
 				sh = s.clone()
+				sh.ctx, end = context.WithCancel(s.ctx)
+				pr, pw = io.Pipe()
+				stdout = &pipeWriter{pw, end}
 			}
 			cio := &IO{in: prev, out: stdout, err: sio.err}
-			myIn := prev
 			wg.Add(1)
-			go func(sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn io.Reader, isLast bool) {
+			go func(sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn *io.PipeReader, isLast bool) {
 				defer wg.Done()
+				defer end()
 				e := sh.contained(cio, func() error { return sh.runCommand(cmd, cio) })
 				if pw != nil {
 					pw.Close()
 				}
-				if prc, ok := myIn.(*io.PipeReader); ok {
-					prc.Close()
+				if myIn != nil {
+					myIn.Close()
 				}
 				if isLast {
 					lastErr = e
 				}
 			}(sh, cmd, cio, pw, myIn, isLast)
-			prev = pr
+			prev, myIn = pr, pr
 		}
 		wg.Wait()
 		err = lastErr

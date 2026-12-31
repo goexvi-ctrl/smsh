@@ -252,6 +252,12 @@ func (s *Shell) runExitTrap(sio *IO) {
 	if prog, err := parseScript(cmd); err == nil {
 		// Not under s.ctx: the trap cleans up after an interrupt too.
 		defer s.begin(s.base)()
+		ctx, cancel := context.WithCancel(s.ctx)
+		defer cancel()
+		s.ctx = ctx
+		// A pipe without a reader ends the trap, and the stage that the trap
+		// is part of if it has not ended yet.
+		sio = sio.endingPipes(func(stage context.CancelFunc) { cancel(); stage() })
 		saved := s.status
 		err := s.runList(prog, sio)
 		s.status = saved

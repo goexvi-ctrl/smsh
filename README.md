@@ -88,7 +88,9 @@ Several shells can run in one process.  `SetDir` gives each a working
 directory of its own; without it a shell uses the process's, and `cd` changes
 that for everybody.  A builtin of yours that opens files should open
 `s.Path(name)`, and one that waits for something other than its streams should
-watch `s.Context()`, or `Interrupt` cannot stop it.
+watch `s.Context()`, or `Interrupt` cannot stop it.  That context is also done
+once the command has written to a pipe whose reader is gone, which ends its
+stage of the pipeline as `SIGPIPE` would.
 
 A command stops at an interrupt where it next reads, writes or starts another
 command.  If your reader waits for a user, make its `Read` fail at an

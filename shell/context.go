@@ -33,8 +33,9 @@ func (s *Shell) SetContext(ctx context.Context) {
 }
 
 // Context is done when the command being run should stop: at Interrupt, or
-// when the context given to SetContext is done. A builtin that waits for
-// anything but its own streams has to watch it.
+// when the context given to SetContext is done, or when the stage of a pipeline
+// that the command is in has written to a pipe without a reader. A builtin that
+// waits for anything but its own streams has to watch it.
 func (s *Shell) Context() context.Context { return s.ctx }
 
 // Interrupt stops what Run is running, as ^C does at a terminal: Run returns,
@@ -232,6 +233,40 @@ func (c ctxWriter) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.w.Write(p)
+}
+
+// pipeWriter is the end of a pipe that a stage of a pipeline writes to. A write
+// that finds the reader gone ends the stage, as SIGPIPE ends a process: few
+// commands look at the errors of their writes, and a loop around one that does
+// not would never end.
+type pipeWriter struct {
+	w   *io.PipeWriter
+	end context.CancelFunc
+}
+
+func (p *pipeWriter) Write(b []byte) (int, error) {
+	if len(b) == 0 {
+		return 0, nil // "echo -n" writes nothing, and so does not find out
+	}
+	n, err := p.w.Write(b)
+	if err != nil {
+		p.end()
+	}
+	return n, err
+}
+
+// endingPipes returns the streams for something that a stage starts but that
+// does not run in the context of the stage. A pipe among them calls end
+// instead of what it called before, which is passed to end.
+func (p *IO) endingPipes(end func(stage context.CancelFunc)) *IO {
+	own := func(w io.Writer) io.Writer {
+		if pw, ok := w.(*pipeWriter); ok {
+			return &pipeWriter{pw.w, func() { end(pw.end) }}
+		}
+		return w
+	}
+	p = p.unwrapped()
+	return &IO{in: p.in, out: own(p.out), err: own(p.err)}
 }
 
 func rawReader(r io.Reader) io.Reader {

@@ -124,6 +124,11 @@ that failed
 The last command of a pipe runs in the shell itself and the others in
 subshells, as in ksh. So `echo a b | read x y` sets `x` and `y`.
 
+A command that writes to a pipe after its reader has ended is ended too,
+without a message, and so is the whole part of the pipe it belongs to.
+`while :; do echo y; done | head -n 1` prints one `y` and stops. What comes
+after the pipe runs as usual.
+
 ## Control statements
 
 The words `if`, `then`, `do`, `done` and the rest are recognized only where a
@@ -610,7 +615,8 @@ when smsh starts.
 It is the place to remove a temporary file. A subshell and a nested `sh` have
 an EXIT trap of their own. `trap - EXIT` removes it. Traps for signals can be
 set but never run, but the EXIT trap does run when `^C` ends a subshell, a
-nested `sh` or a `:!` command in GoVi. A second `^C` stops the trap.
+nested `sh` or a `:!` command in GoVi. A second `^C` stops the trap. The trap
+also runs when a subshell or a nested `sh` ends because nobody reads its pipe.
 
 ```sh
 trap 'rm -f tmp; echo cleaned up' EXIT
@@ -791,6 +797,8 @@ These behave differently:
    search along `PATH`.
 *  Every background command shares the process, so `$!` is always 0 and there
    is no `kill`, `fg` or `^Z`. When smsh ends, so do they.
+*  A pipe holds nothing: a write waits until the reader has taken all of it. So
+   `{ echo a; echo b >f; } | true` never gets to `f`, where ksh often does.
 *  The `umask` belongs to the process: one set in `( )` lasts after it, and
    two shells in one program share it.
 *  `^C` does not stop a command that is held up in opening a file, such as a
