@@ -91,11 +91,13 @@ func biSh(s *Shell, sio *IO, args []string) int {
 			sub.Export(n, v)
 		}
 	}
-	sub.dir, sub.depth = s.dir, s.depth
+	sub.dir, sub.logical, sub.depth = s.dir, s.logical, s.depth
 	sub.base, sub.ctx, sub.running = s.base, s.ctx, s.running
 	sub.term = s.term
 	if wd, err := s.getwd(); err == nil {
 		sub.setVar("PWD", wd)
+	}
+	if wd, err := s.physicalWd(); err == nil {
 		defer s.returnTo(wd)
 	}
 	sub.SetOptions(o)

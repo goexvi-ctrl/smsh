@@ -68,7 +68,7 @@ func (s *Shell) complete(src string, depth int) Completion {
 	case w.variable:
 		return s.completeVariable(w)
 	case at.redirected || assigns:
-		return s.completeFile(w, false, assigns)
+		return s.completeFile(w, false, assigns, false)
 	case at.command == "" && !strings.Contains(w.text, "/"):
 		return s.commandNames(w.text).completion(w.text, w.quote)
 	}
@@ -81,8 +81,10 @@ func (s *Shell) complete(src string, depth int) Completion {
 		if !strings.Contains(raw, "=") {
 			return withPrefix(s.aliases, w.text).completion(w.text, w.quote)
 		}
-	case "cd", "rmdir":
-		return s.completeFile(w, true, false)
+	case "cd":
+		return s.completeFile(w, true, false, true)
+	case "rmdir":
+		return s.completeFile(w, true, false, false)
 	case "command", "xargs":
 		if !at.arguments && !strings.Contains(w.text, "/") {
 			return s.commandNames(w.text).completion(w.text, w.quote)
@@ -94,7 +96,7 @@ func (s *Shell) complete(src string, depth int) Completion {
 			return withPrefix(s.vars, w.text).completion(w.text, w.quote)
 		}
 	}
-	return s.completeFile(w, false, false)
+	return s.completeFile(w, false, false, false)
 }
 
 // cursor is the place at the end of a text.
@@ -437,8 +439,9 @@ func (s *Shell) isScript(name string) bool {
 }
 
 // completeFile completes the name of a file, or only of a directory. In an
-// assignment, as in PATH=/bin:/usr/bin, a colon starts a new name.
-func (s *Shell) completeFile(w typedWord, dirs, assigns bool) Completion {
+// assignment, as in PATH=/bin:/usr/bin, a colon starts a new name. With forCd
+// ".." is where cd would go.
+func (s *Shell) completeFile(w typedWord, dirs, assigns, forCd bool) Completion {
 	path := w.text
 	if assigns {
 		path = path[strings.LastIndexByte(path, ':')+1:]
@@ -451,7 +454,13 @@ func (s *Shell) completeFile(w typedWord, dirs, assigns bool) Completion {
 	if dir == "" {
 		dir = "."
 	}
-	entries, _ := os.ReadDir(s.path(dir))
+	at := s.path(dir)
+	if forCd {
+		if path, err := s.logicalPath(dir); err == nil {
+			at = path
+		}
+	}
+	entries, _ := os.ReadDir(at)
 	c := choices{}
 	for _, e := range entries {
 		name := typedForm(e.Name())
@@ -460,7 +469,7 @@ func (s *Shell) completeFile(w typedWord, dirs, assigns bool) Completion {
 		}
 		isDir := e.IsDir()
 		if e.Type() == fs.ModeSymlink {
-			fi, err := os.Stat(s.path(joinName(dir, e.Name())))
+			fi, err := os.Stat(joinName(at, e.Name()))
 			isDir = err == nil && fi.IsDir()
 		}
 		if isDir {

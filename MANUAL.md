@@ -499,7 +499,8 @@ removes it.
 
 `export name=value` also passes the variable on to scripts run with `sh`.
 Assignments before a command, as in `LANG=C sh script`, hold for that command
-only and are passed to it.
+only and are passed to it. Several on one line are made from left to right, so
+`D=$HOME/work F=$D/notes` can use `D` for `F`.
 
 | Form | Value |
 |---|---|
@@ -716,7 +717,7 @@ the file names.
 | `. file [argument ...]`, `source` | run a script in this shell, so that what it sets stays set |
 | `alias [-p] [name[='text'] ...]` | [make a name short for a text](#aliases), or list those that are; `-p` prints them as commands |
 | `break`, `continue` | [leave a loop, or start its next round](#break-and-continue) |
-| `cd [directory]` | change the current directory; `cd` alone goes home, `cd -` goes back |
+| `cd [-P] [directory]` | [change the current directory](#cd); `cd` alone goes home, `cd -` goes back |
 | `command name` | run the builtin or the script even if a function has its name; `-v` prints the name, or the file of the script, if it exists, and for an alias the command that defines it |
 | `echo [-n] [-e] ...` | print the arguments; `-n` without a new line, `-e` with escapes such as `\t` |
 | `eval ...` | run the arguments as a command line |
@@ -727,7 +728,7 @@ the file names.
 | `help` | list the commands |
 | `local`, `typeset` | [declare the variables of a function](#functions) |
 | `printf format ...` | print by a format, with `%s %d %i %u %o %x %X %c %e %f %g %b %%`, widths and precisions |
-| `pwd` | print the current directory |
+| `pwd [-P]` | print the current directory; `-P` [without symbolic links](#cd) |
 | `read [-r] [-p prompt] [name ...]` | read a line and split it among the variables; the last gets the rest; without a name, `REPLY` |
 | `readonly name[=value]` | the same as `export`; the variable can still be changed |
 | `return [n]` | leave a function or a script run with `.` |
@@ -791,11 +792,11 @@ write `a|b` and `(ab)+` without backslashes.
 | `ls [-1adFhlRrSt] [file ...]` | [list files and directories](#ls), one name to a line |
 | `mkdir [-p] directory ...` | create directories; `-p` with those above, and without complaint if they exist |
 | `mktemp [-d] [-t prefix \| template]` | create an empty file that only you can read, or with `-d` a directory, and print its name. It gets a new name in `$TMPDIR`, or in `/tmp`; `-t` chooses how that starts. A template such as `work.XXXXXX` is a name in the current directory in which the `X` at the end, three or more, are replaced |
-| `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete |
+| `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete. A symbolic link is moved itself, also when written as `link/` |
 | `readlink [-fn] path ...` | print where a symbolic link leads, and fail if it is not one; `-f` prints what `realpath` does, but the last part of the path may be missing, `-n` leaves out the last new line |
 | `realpath [path ...]` | the absolute name of a file that exists, without symbolic links, `.` and `..` |
 | `rm [-fr] file ...` | delete, without asking: `-r` (or `-R`) directories and all that is in them, `-f` no complaint about missing files |
-| `rmdir directory ...` | delete empty directories |
+| `rmdir directory ...` | delete empty directories, but neither a symbolic link nor, for `link/`, the directory it leads to |
 | `touch [-c] file ...` | set the time to now, and create the file if it is missing unless `-c` is given |
 
 ### Other commands
@@ -808,6 +809,33 @@ write `a|b` and `(ab)+` without backslashes.
 | `sleep seconds` | wait; the number can have a fraction |
 | `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
+
+### cd
+
+`cd` remembers the symbolic links it went through. `pwd` and `$PWD` have them
+in the name of the directory, and `cd ..` goes back to where the link is:
+
+```sh
+mkdir -p far/away
+ln -s far/away near
+cd near
+basename "$PWD"
+cd ..
+ls -F
+```
+
+prints
+
+```text
+near
+far/
+near@
+```
+
+All other commands take `..` for the directory that really is above. After
+`cd near`, `ls ..` lists `far`. `cd -P` does the same, and gives the new
+directory its name without links, which is also what `pwd -P` prints. `-L` asks
+for the usual behavior.
 
 ### find
 

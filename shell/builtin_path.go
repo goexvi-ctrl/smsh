@@ -192,7 +192,7 @@ func (s *Shell) absPath(name string) (string, error) {
 	if filepath.IsAbs(name) {
 		return name, nil
 	}
-	dir, err := s.getwd()
+	dir, err := s.physicalWd()
 	if err != nil {
 		return "", err
 	}

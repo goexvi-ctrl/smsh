@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -100,6 +101,69 @@ func TestProcessDirectory(t *testing.T) {
 	}
 	if now, _ := os.Getwd(); now != dir+"/d" {
 		t.Errorf("cd left the process in %s", now)
+	}
+}
+
+// cd and pwd go by the names of links, and everything else by the directories.
+func TestCdThroughLinks(t *testing.T) {
+	was, _ := os.Getwd()
+	defer os.Chdir(was)
+	for _, own := range []bool{true, false} {
+		dir := tempDir(t)
+		home := dir + "/home"
+		if err := os.MkdirAll(home, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(home); err != nil {
+			t.Fatal(err)
+		}
+		sh := New()
+		if own {
+			sh = inDir(t, home)
+			os.Chdir(was)
+		}
+		sh.Export("HOME", home)
+		output(sh, "mkdir -p ../real/top/sub; ln -s ../real/top D; echo x >f; echo y >../real/g")
+		for _, tc := range []struct{ src, want string }{
+			{"cd D; pwd; echo $PWD; pwd -L; pwd -P", "home/D\nhome/D\nhome/D\nreal/top\n"},
+			{"cd D; cd ..; pwd; cat f", "home\nx\n"},
+			{"cd D/sub; pwd; cd ../..; pwd", "home/D/sub\nhome\n"},
+			{"cd D/sub/../..; pwd; cd ./D//sub/.; pwd", "home\nhome/D/sub\n"},
+			{"cd D; cd sub; cd -; cd -; echo $OLDPWD", "home/D\nhome/D/sub\nhome/D\n"},
+			{"cd D; cat ../g; ls ..; realpath ..", "y\ng\ntop\nreal\n"},
+			{"cd -P D; pwd; cd ..; pwd", "real/top\nreal\n"},
+			{"cd D; cd -P ..; pwd; echo $PWD", "real\nreal\n"},
+			{"cd -P D/..; pwd", "real\n"},
+			{"cd D; sh -c 'pwd; cd ..; pwd'; pwd", "home/D\nhome\nhome/D\n"},
+			{"cd D; (cd ..; pwd); x=$(cd sub; pwd); echo $x; pwd; cat ../g", "home\nhome/D/sub\nhome/D\ny\n"},
+			{"cd D; echo sub | xargs cd; pwd; cat ../g", "home/D\ny\n"},
+			{"cd nope/..; cd f/..; pwd", "cd: nope/..: no such file or directory\ncd: f/..: not a directory\nhome\n"},
+			{"cd D; cd nope; pwd", "cd: nope: no such file or directory\nhome/D\n"},
+			// The link goes while the shell is in it.
+			{"ln -s ../real/top E; cd E; rm ~/E; ls; cd sub; pwd", "sub\nreal/top/sub\n"},
+			{"cd ../../../../../../../../../../../../../..; pwd", "/\n"},
+		} {
+			got := strings.ReplaceAll(output(sh, "cd; "+tc.src), dir+"/", "")
+			if got != tc.want {
+				t.Errorf("own directory %v: %s\n got %q\nwant %q", own, tc.src, got, tc.want)
+			}
+		}
+		if own { // the directory of the process could have been moved by the host
+			got := output(sh, "cd; ln -s ../real/top E; cd E; rm ~/E; pwd; cd ..; pwd")
+			if got != home+"/E\n"+home+"\n" {
+				t.Errorf("without the link: %q", got)
+			}
+		}
+		output(sh, "cd; cd D")
+		if got := sh.Dir(); got != home+"/D" {
+			t.Errorf("own directory %v: Dir is %s", own, got)
+		}
+		if got := sh.Complete("cd ../").Names; !slices.Contains(got, "D/") {
+			t.Errorf("own directory %v: cd ../ completes to %q", own, got)
+		}
+		if got := sh.Complete("cat ../").Names; !slices.Contains(got, "g") {
+			t.Errorf("own directory %v: cat ../ completes to %q", own, got)
+		}
 	}
 }
 

@@ -190,7 +190,7 @@ func (x *xargs) run(args []string) error {
 	cl.status = 0
 	sio := x.sio.unwrapped() // a copy, which an exec in the command can redirect
 	sio.in = eofReader{}
-	if wd, err := x.s.getwd(); err == nil {
+	if wd, err := x.s.physicalWd(); err == nil {
 		defer x.s.returnTo(wd)
 	}
 	found := true

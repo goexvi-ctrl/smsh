@@ -32,10 +32,11 @@ func init() {
 
 func biCd(s *Shell, sio *IO, args []string) int {
 	type cdOpts struct {
-		Physical bool `getopt:"-P resolve symlinks (default behavior)"`
-		Logical  bool `getopt:"-L do not resolve symlinks (ignored)"`
+		Physical bool `getopt:"-P take .. for the directory above, and name the new one without links"`
+		Logical  bool `getopt:"-L take .. for the way back through a link (default)"`
 	}
-	rest, ok := parseFlags("cd", &cdOpts{}, args, sio)
+	opts := &cdOpts{}
+	rest, ok := parseFlags("cd", opts, args, sio)
 	if !ok {
 		return 2
 	}
@@ -57,7 +58,7 @@ func biCd(s *Shell, sio *IO, args []string) int {
 		dir = rest[0]
 	}
 	old, _ := s.getwd()
-	if err := s.chdir(dir); err != nil {
+	if err := s.chdir(dir, opts.Physical); err != nil {
 		return errf(sio, "cd", "%s: %v", dir, pathErr(err))
 	}
 	now, _ := s.getwd()
@@ -80,7 +81,19 @@ func pathErr(err error) string {
 }
 
 func biPwd(s *Shell, sio *IO, args []string) int {
-	wd, err := s.getwd()
+	type pwdOpts struct {
+		Physical bool `getopt:"-P print the name without symbolic links"`
+		Logical  bool `getopt:"-L print the name with the links cd went through (default)"`
+	}
+	opts := &pwdOpts{}
+	if _, ok := parseFlags("pwd", opts, args, sio); !ok {
+		return 2
+	}
+	getwd := s.getwd
+	if opts.Physical {
+		getwd = s.physicalWd
+	}
+	wd, err := getwd()
 	if err != nil {
 		return errf(sio, "pwd", "%v", err)
 	}
@@ -546,6 +559,11 @@ func biMv(s *Shell, sio *IO, args []string) int {
 		if destIsDir {
 			target = targetIn(dest, src)
 		}
+		// The system would move the directory that "link/" leads to, out of
+		// where it belongs. Here it is the link, as it is for rm.
+		if name, ok := s.linkToDir(src); ok {
+			src = name
+		}
 		err := rename(s.path(src), s.path(target))
 		if err == syscall.EXDEV {
 			err = s.moveAcross(src, target, func(err error) {
@@ -562,6 +580,21 @@ func biMv(s *Shell, sio *IO, args []string) int {
 		}
 	}
 	return status
+}
+
+// linkToDir takes the slashes off a name like "link/", in which link is a
+// symbolic link to a directory, and reports whether it is one.
+func (s *Shell) linkToDir(path string) (string, bool) {
+	name := strings.TrimRight(path, "/")
+	if name == path || name == "" {
+		return path, false
+	}
+	li, err := os.Lstat(s.path(name))
+	if err != nil || li.Mode()&fs.ModeSymlink == 0 {
+		return path, false
+	}
+	fi, err := os.Stat(s.path(name))
+	return name, err == nil && fi.IsDir()
 }
 
 // moveAcross does what rename does, for a dst on another volume: it copies src
@@ -805,7 +838,8 @@ func biRmdir(s *Shell, sio *IO, args []string) int {
 	status := 0
 	for _, p := range args {
 		fi, err := os.Lstat(s.path(p))
-		if err == nil && !fi.IsDir() {
+		_, link := s.linkToDir(p) // the system may remove where "link/" leads
+		if err == nil && !fi.IsDir() || link {
 			status = errf(sio, "rmdir", "%s: not a directory", p)
 			continue
 		}

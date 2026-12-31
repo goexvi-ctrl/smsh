@@ -210,6 +210,20 @@ func TestMv(t *testing.T) {
 		{"mkdir -p a d/a/b; mv a d", "mv: a: directory not empty\n", 1, "a/ d/ d/a/ d/a/b/"},
 		{"mkdir -p d/a; echo x >a; mv a d", "mv: a: is a directory\n", 1, "a=x d/ d/a/"},
 		{"mkdir -p a/b c; echo x >f; ln -s a/b l; mv f l/..", "", 0, "a/ a/b/ a/f=x c/ l->a/b"},
+		// The link is moved, never the directory it leads to.
+		{"mkdir a; echo x >a/f; ln -s a l; mv l/ m", "", 0, "a/ a/f=x m->a"},
+		{"mkdir a d; echo x >a/f; ln -s a l; mv l// d", "", 0, "a/ a/f=x d/ d/l->a"},
+		{"mkdir a d; ln -s ../a d/l; mv d/*/ m", "", 0, "a/ d/ m->../a"},
+		{"mkdir a; echo x >a/f; mv a/ b", "", 0, "b/ b/f=x"},
+	})
+}
+
+func TestRmdirLink(t *testing.T) {
+	runFsTests(t, []fsTest{
+		{"mkdir a; ln -s a l; rmdir l", "rmdir: l: not a directory\n", 1, "a/ l->a"},
+		{"mkdir a; ln -s a l; rmdir l/", "rmdir: l/: not a directory\n", 1, "a/ l->a"},
+		{"mkdir a; ln -s a l; rmdir l//", "rmdir: l//: not a directory\n", 1, "a/ l->a"},
+		{"mkdir -p a/b; ln -s a l; rmdir l/b a/", "", 0, "l->a"},
 	})
 }
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -107,14 +109,15 @@ func (s *Shell) SetDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.enter(abs); err != nil {
+	if err := s.enter(abs, abs); err != nil {
 		return err
 	}
-	s.setVar("PWD", s.dir)
+	s.setVar("PWD", s.logical)
 	return nil
 }
 
-// Dir returns the shell's working directory.
+// Dir returns the shell's working directory, as pwd prints it: symbolic links
+// that SetDir or cd went through are part of the name.
 func (s *Shell) Dir() string {
 	dir, _ := s.getwd()
 	return dir
@@ -169,25 +172,121 @@ func asTyped(err error, name string) error {
 	return err
 }
 
+// getwd returns the working directory as cd and pwd name it: by the symbolic
+// links the shell went through, so that "cd link" and "cd .." lead back.
 func (s *Shell) getwd() (string, error) {
-	if s.dir != "" {
-		return s.dir, nil
+	if s.logical != "" && (s.dir != "" || s.logicalHolds()) {
+		return s.logical, nil
 	}
 	return os.Getwd()
 }
 
-func (s *Shell) chdir(dir string) error {
-	if s.dir == "" {
-		return os.Chdir(dir)
+// physicalWd returns the working directory without symbolic links, which is
+// where relative names start.
+func (s *Shell) physicalWd() (string, error) {
+	if s.dir != "" {
+		return s.dir, nil
 	}
+	dir, err := os.Getwd() // which can be the $PWD of the process
+	if err != nil {
+		return "", err
+	}
+	if real, err := realPath(dir); err == nil {
+		dir = real
+	}
+	return dir, nil
+}
+
+// logicalHolds reports whether s.logical still names the working directory. A
+// link may have been changed, or the host may have moved the process.
+func (s *Shell) logicalHolds() bool {
+	at := s.dir
+	if at == "" {
+		at = "."
+	}
+	is, err := os.Stat(at)
+	if err != nil {
+		return false
+	}
+	named, err := os.Stat(s.logical)
+	return err == nil && os.SameFile(is, named)
+}
+
+// chdir goes to dir, in which ".." takes back the name before it even if that
+// is a symbolic link. With physical it is the directory above, as it is for
+// all other commands, and the new name of the directory has no links.
+func (s *Shell) chdir(dir string, physical bool) error {
 	if dir == "" {
 		return syscall.ENOENT
 	}
-	return s.enter(s.path(dir))
+	if !physical {
+		name, err := s.logicalPath(dir)
+		if err == nil {
+			err = s.move(name, name)
+		}
+		if err == nil || filepath.IsAbs(dir) || s.logicalHolds() {
+			return err
+		}
+		// The link that led here is gone. What dir means here still works.
+	}
+	return s.move(s.path(dir), "")
 }
 
-// enter makes the absolute path dir the shell's own directory.
-func (s *Shell) enter(dir string) error {
+// logicalPath returns the absolute name of dir without "." and "..".
+func (s *Shell) logicalPath(dir string) (string, error) {
+	path := "/"
+	if !filepath.IsAbs(dir) {
+		wd, err := s.getwd()
+		if err != nil {
+			return "", err
+		}
+		path = wd
+	}
+	added := 0
+	for _, part := range strings.Split(dir, "/") {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			if added > 0 {
+				// "none/.." is an error, but not one above the sandbox.
+				fi, err := os.Stat(path)
+				switch {
+				case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+					return "", err
+				case err == nil && !fi.IsDir():
+					return "", syscall.ENOTDIR
+				}
+				added--
+			}
+			path = filepath.Dir(path)
+		default:
+			path = joinName(path, part)
+			added++
+		}
+	}
+	return path, nil
+}
+
+// move makes path the working directory. logical is its name, or "" for the
+// one without links.
+func (s *Shell) move(path, logical string) error {
+	if s.dir != "" {
+		return s.enter(path, logical)
+	}
+	if err := os.Chdir(path); err != nil {
+		return err
+	}
+	s.logical = logical
+	if logical == "" {
+		s.logical, _ = s.physicalWd()
+	}
+	return nil
+}
+
+// enter makes the absolute path dir the shell's own directory, and logical its
+// name, as in move.
+func (s *Shell) enter(dir, logical string) error {
 	fi, err := os.Stat(dir)
 	if err != nil {
 		return err
@@ -200,12 +299,15 @@ func (s *Shell) enter(dir string) error {
 	}
 	// Without symbolic links, as the directory of a process is. In a
 	// sandbox the directories above may not be readable: then as it stands.
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
+	if real, err := realPath(dir); err == nil {
 		dir = real
 	} else {
 		dir = filepath.Clean(dir)
 	}
-	s.dir = dir
+	if logical == "" {
+		logical = dir
+	}
+	s.dir, s.logical = dir, logical
 	return nil
 }
 

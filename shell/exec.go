@@ -366,6 +366,55 @@ var assignWords = map[string]bool{
 	"alias": true, "export": true, "local": true, "typeset": true, "readonly": true,
 }
 
+type assignVal struct{ name, val string }
+
+// savedVars are variables as they were before each of a row of assignments.
+type savedVars []struct {
+	name string
+	sv   savedVar
+}
+
+func (vs *savedVars) save(s *Shell, name string) {
+	old, ok := s.vars[name]
+	*vs = append(*vs, struct {
+		name string
+		sv   savedVar
+	}{name, savedVar{old, ok, s.exported[name]}})
+}
+
+func (vs savedVars) restore(s *Shell) {
+	for i := len(vs) - 1; i >= 0; i-- {
+		s.restoreVar(vs[i].name, vs[i].sv)
+	}
+}
+
+// expandAssigns returns the values that the assignments at the start of a
+// command give, and how -x shows them. Each sees those before it, as in
+// "D=/tmp F=$D/f"; if they are for a command, so do the commands substituted
+// in it. The variables are as before when it returns: what follows, such as a
+// redirection, is not to see the values yet, and may fail.
+func (s *Shell) expandAssigns(as []Assign, export bool, sio *IO) (vals []assignVal, trace []string, err error) {
+	var saved savedVars
+	defer func() { saved.restore(s) }()
+	for _, a := range as {
+		v, err := s.expandOne(a.Value, sio)
+		if err != nil {
+			return nil, nil, err
+		}
+		trace = append(trace, a.Name+"="+v)
+		saved.save(s, a.Name)
+		s.setVar(a.Name, v)
+		if export {
+			s.exported[a.Name] = true
+		}
+	}
+	for _, a := range as {
+		// Not v: a later one can have changed it, as in "a=1 b=$((a+=1))".
+		vals = append(vals, assignVal{a.Name, s.vars[a.Name]})
+	}
+	return vals, trace, nil
+}
+
 func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	s.substStatus = 0
 
@@ -389,23 +438,13 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		argv = append(argv, fs...)
 	}
 
-	// expand assignments
-	type assignVal struct{ name, val string }
-	var assigns []assignVal
-	for _, a := range c.Assigns {
-		v, err := s.expandOne(a.Value, sio)
-		if err != nil {
-			return s.expandFail(err, sio)
-		}
-		assigns = append(assigns, assignVal{a.Name, v})
+	assigns, trace, err := s.expandAssigns(c.Assigns, len(argv) > 0, sio)
+	if err != nil {
+		return s.expandFail(err, sio)
 	}
 
 	if s.opts.Xtrace {
-		var parts []string
-		for _, a := range assigns {
-			parts = append(parts, a.name+"="+a.val)
-		}
-		parts = append(parts, argv...)
+		parts := append(trace, argv...)
 		fmt.Fprintf(sio.err, "+ %s\n", strings.Join(parts, " "))
 	}
 
@@ -445,22 +484,10 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	}
 
 	// temporary assignments for the duration of the command
-	var saved []struct {
-		name string
-		sv   savedVar
-	}
+	var saved savedVars
 	for _, a := range assigns {
-		old, ok := s.vars[a.name]
-		saved = append(saved, struct {
-			name string
-			sv   savedVar
-		}{a.name, savedVar{old, ok, s.exported[a.name]}})
+		saved.save(s, a.name)
 		s.Export(a.name, a.val) // for sh and env
-	}
-	restore := func() {
-		for i := len(saved) - 1; i >= 0; i-- {
-			s.restoreVar(saved[i].name, saved[i].sv)
-		}
 	}
 
 	name := argv[0]
@@ -506,7 +533,7 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	}()
 
 	s.curBase = prevBase
-	restore()
+	saved.restore(s)
 	if s.execSwap {
 		s.execSwap = false // exec: leave redirected files open
 	} else {
@@ -696,7 +723,7 @@ func getWriter(nio *IO, fd int) (io.Writer, error) {
 func (s *Shell) subshell(body *List, sio *IO) (int, error) {
 	cl := s.clone()
 	own := *sio // an exec in the subshell redirects the subshell
-	if wd, err := s.getwd(); err == nil {
+	if wd, err := s.physicalWd(); err == nil {
 		defer s.returnTo(wd)
 	}
 	err := cl.endCopy(cl.runList(body, &own), &own)

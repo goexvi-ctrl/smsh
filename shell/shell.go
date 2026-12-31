@@ -50,7 +50,8 @@ type Shell struct {
 	optIndex     int // getopts state
 	optSub       int
 	exited       bool            // an exit builtin terminated the shell
-	dir          string          // working directory of its own (SetDir), or ""
+	dir          string          // working directory of its own (SetDir), or ""; it has no links
+	logical      string          // name of the working directory by the links cd went through, or ""
 	depth        int             // nesting of functions, eval, scripts and shells
 	base         context.Context // of the shell (SetContext), and so of its background jobs
 	ctx          context.Context // of the command being run
@@ -109,6 +110,7 @@ func (s *Shell) clone() *Shell {
 		interactive: s.interactive,
 		bgWG:        s.bgWG,
 		dir:         s.dir,
+		logical:     s.logical,
 		depth:       s.depth,
 		base:        s.base,
 		ctx:         s.ctx,

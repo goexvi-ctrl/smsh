@@ -387,3 +387,25 @@ func FuzzParameter(f *testing.F) {
 		}
 	})
 }
+
+func TestAssignmentsInOrder(t *testing.T) {
+	sh := inDir(t, tempDir(t))
+	for _, tc := range []struct{ src, want string }{
+		{"H=/a; H=$H/L P=$H/bin; echo $H $P", "/a/L /a/L/bin\n"},
+		{"H=/a P=old; H=$H/L P=$H/bin env | grep '^[HP]='; echo $H $P", "H=/a/L\nP=/a/L/bin\n/a old\n"},
+		{"unset H; H=1 P=$(sh -c 'echo $H') env | grep ^P=; echo [$H]", "P=1\n[]\n"},
+		{"unset H; H=1 P=$H$(sh -c 'echo [$H]'); echo $P", "1[]\n"},
+		{"H=/a; H=/b echo $H", "/a\n"},
+		{"a=1 a=$a$a a=$a$a; echo $a; a=2 a=${a}3 true; echo $a", "1111\n1111\n"},
+		{"a=1 b=$((a+=1)); echo $a $b", "2 2\n"},
+		{"unset b; a= b=${a:=x}; echo $a$b", "xx\n"},
+		// A redirection does not see them, and nothing is set if it fails.
+		{"echo old >f; echo new >g; x=f; x=g cat <$x; x=g y=1 <none; echo $x $y", "old\nsmsh: open none: no such file or directory\nf\n"},
+		{"set -x; a=1 b=$a true; set +x", "+ a=1 b=1 true\n+ set +x\n"},
+		{"unset a; (a=1 b=${c?gone}; echo no); a=1 b=$(exit 3); echo $? $a", "smsh: c: gone\n3 1\n"},
+	} {
+		if got := output(sh, tc.src); got != tc.want {
+			t.Errorf("%s\n got %q\nwant %q", tc.src, got, tc.want)
+		}
+	}
+}
