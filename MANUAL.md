@@ -672,7 +672,7 @@ name is standard input.
 | Command | What it does |
 |---|---|
 | `cat [-n]` | print the files one after another; `-n` numbers the lines |
-| `cfmt [-n width] [-d mark]` | re-fill the comment (`//`, `#` or `-- `) at the start of standard input to 80 columns, and copy the rest; directives such as `//go:generate` stay as they are |
+| `cfmt [-n width] [-d mark]` | re-fill the comment (`//`, `#` or `-- `) at the start of standard input to 80 columns, and copy the rest; directives such as `//go:generate` and a `#!` line at the start stay as they are |
 | `cut -f list [-d char]`, `cut -c list` | print some fields or characters of each line; the list is like `1,3-5,7-`, and fields are separated by tabs or by `char` |
 | `fmt` | fill paragraphs; `fmt -72` to 72 columns, and `fmt -h` lists the options |
 | `grep [-cFilnqv] pattern` | print the lines that match: `-c` count them, `-F` plain text and not a pattern, `-i` ignore case, `-l` only the names of the files, `-n` line numbers, `-q` print nothing, `-v` the lines that do not match |

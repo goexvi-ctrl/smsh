@@ -94,6 +94,11 @@ func TestCfmtFormat(t *testing.T) {
 		{"", "//see\n//http://x\n//line up\n", "// see http://x\n// line up\n"},
 		{"#", "# a\n#b:c\n", "# a b:c\n"},
 
+		{"", "#!/usr/bin/env a long line \n# a\n# b\nx\n", "#!/usr/bin/env a long line \n# a b\nx\n"},
+		{"", "#!/bin/sh\n\n# a\n# b\n", "#!/bin/sh\n\n# a\n# b\n"},
+		{"#", "#!/bin/sh", "#!/bin/sh"},
+		{"", "# a\n#!b\n", "# a !b\n"},
+
 		{"# ", "# a\n# \n# b\n# c\n", "# a\n#\n# b c\n"},
 		{" ", "// a\n// b\n", "// a b\n"},
 	} {

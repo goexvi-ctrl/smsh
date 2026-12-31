@@ -17,13 +17,13 @@ func init() {
 }
 
 // biCfmt is cfmt built in, so the vi idiom "!}cfmt" reformats a block comment
-// where no external program can run (the iPad). It fills
-// text as github.com/pborman/cfmt does but shares no code with it: that one
-// keeps the comment in a package variable, which shells running side by side
-// in one process would mix up, and panics when there is no room for the text.
-// On purpose it also differs in these ways: lengths are columns on the screen
-// and not bytes, the directives of Go tools are left alone, and there is no
-// --spell, which runs aspell.
+// where no external program can run (the iPad). It fills text as
+// github.com/pborman/cfmt does but shares no code with it: that one keeps the
+// comment in a package variable, which shells running side by side in one
+// process would mix up, and panics when there is no room for the text. On
+// purpose it also differs in these ways: lengths are columns on the screen and
+// not bytes, the directives of Go tools and "#!" lines are left alone, and
+// there is no --spell, which runs aspell.
 func biCfmt(s *Shell, sio *IO, args []string) int {
 	type cfmtOpts struct {
 		Delim  string `getopt:"--delim=STRING -d comment delimiter (defaults to autodetect)"`
@@ -63,7 +63,8 @@ const (
 // the comment, and is copied like all that follows.
 //
 // A line of the comment with nothing in it separates paragraphs. One whose
-// text is indented, by a tab or by more than one space, is kept as it is, and so is a directive (cfmtDirective).
+// text is indented, by a tab or by more than one space, is kept as it is, and
+// so are a directive (cfmtDirective) and a "#!" line at the start.
 //
 // If there is no room for the text, nothing is written. All state is in the
 // call, and only the comment is held in memory.
@@ -81,6 +82,12 @@ func cfmtFormat(w io.Writer, r io.Reader, target int, delim string) error {
 		delim = cfmtDelim(string(start[len(indent):]))
 	}
 	c := &cfmtComment{prefix: indent + delim, target: target}
+	if delim == "#" && bytes.HasPrefix(start, []byte("#!")) {
+		// The line that names the interpreter of a script is no comment, but
+		// one can follow it.
+		line, _ := in.ReadString('\n')
+		c.out.WriteString(line)
+	}
 	c.room = target - textfmt.Width(delim) - len(indent)
 	if strings.HasPrefix(indent, "\t") {
 		c.room = target - textfmt.Width(delim) - len(indent)*cfmtTab
