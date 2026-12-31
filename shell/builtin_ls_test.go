@@ -31,7 +31,7 @@ ln -s d ld; ln -s c lc; ln -s nowhere dead; ln -s loop loop; ln -s .. d/sub/up`)
 		t.Fatal(err)
 	}
 	// a is the oldest file, b and c are the same age.
-	for i, names := range []string{"a", "b c", "d/x", "d/sub", "e", "d"} {
+	for i, names := range []string{"a", "b c", "d/x", "d/sub/deep", "d/sub", "e", "d"} {
 		at := time.Now().Add(time.Duration(i-10) * time.Hour)
 		for _, name := range strings.Fields(names) {
 			if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
@@ -182,6 +182,11 @@ func TestLsUnreadable(t *testing.T) {
 	sh := inDir(t, dir)
 	output(sh, "mkdir -p d/a d/m d/z; echo >d/m/f; echo >d/z/f; chmod 0 d/a; chmod 400 d/m")
 	defer output(sh, "chmod 700 d/a d/m")
+	// Older than d/z: made this close together, the two can have the same time.
+	at := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "d/m"), at, at); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ src, want string }{
 		// The messages are in their place among the output.
 		{"ls -R d", "d:\na\nm\nz\nls: d/a: permission denied\n\nd/m:\nf\n\nd/z:\nf\n"},
