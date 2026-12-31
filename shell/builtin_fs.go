@@ -167,45 +167,20 @@ func biCat(s *Shell, sio *IO, args []string) int {
 	if !ok {
 		return 2
 	}
-	status := 0
+	out := &textOut{sio: sio, cmd: "cat"}
 	lineNo := 1
-	emit := func(r io.Reader) {
+	return out.finish(s.forEachInput(out, rest, func(name string, r io.Reader) error {
 		if !opts.Number {
-			io.Copy(sio.out, r)
-			return
+			_, err := io.Copy(out, r)
+			return err
 		}
-		for {
-			line, err := readLine(r)
-			if line == "" && err != nil {
-				break
-			}
-			if _, werr := fmt.Fprintf(sio.out, "%6d\t%s\n", lineNo, line); werr != nil {
-				break
-			}
+		in := allLines(r)
+		for out.err == nil && in.next() {
+			fmt.Fprintf(out, "%6d\t%s\n", lineNo, in.line)
 			lineNo++
-			if err != nil {
-				break
-			}
 		}
-	}
-	if len(rest) == 0 {
-		emit(sio.in)
-		return 0
-	}
-	for _, p := range rest {
-		if p == "-" {
-			emit(sio.in)
-			continue
-		}
-		f, err := s.open(p)
-		if err != nil {
-			status = errf(sio, "cat", "%s: %v", p, pathErr(err))
-			continue
-		}
-		emit(f)
-		f.Close()
-	}
-	return status
+		return in.readErr()
+	}))
 }
 
 func biCp(s *Shell, sio *IO, args []string) int {

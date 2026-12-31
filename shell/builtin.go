@@ -565,6 +565,10 @@ func biRead(s *Shell, sio *IO, args []string) int {
 	if err == io.EOF && line == "" {
 		return 1
 	}
+	if err != nil && err != io.EOF {
+		// Not 0, which would keep "while read x" going for ever.
+		return readFailed(sio, "read", "", err)
+	}
 	return 0
 }
 

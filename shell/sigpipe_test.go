@@ -45,6 +45,7 @@ func TestClosedPipe(t *testing.T) {
 		{"loop", loop + " | head -n 1; echo $?", "y\n0\n"},
 		{"until", "until false; do printf 'y\\n'; done | head -n 2", "y\ny\n"},
 		{"chain", loop + " | cat | tr y z | head -n 1; echo $?", "z\n0\n"},
+		{"tee", loop + " | tee f | head -n 1; [ -s f ] && echo f", "y\nf\n"},
 		{"function", "f() { " + loop + "; echo no >&2; }; f | head -n 1", "y\n"},
 		{"subshell", "( (" + loop + "); echo no >&2) | head -n 1", "y\n"},
 		{"sh", "sh -c '" + loop + "; echo no >&2' | head -n 1", "y\n"},
