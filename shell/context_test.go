@@ -253,8 +253,12 @@ func TestHostStreams(t *testing.T) {
 			t.Errorf("%s: its own streams %v, the host's context %v", src, same, value)
 		}
 	}
-	if got := output(sh, "exec 2>&1; eval 'exec >/dev/null'; echo ok"); got != "ok\n" {
+	// The streams that exec leaves behind outlast the command that ran it.
+	if got := output(sh, "exec 2>&1; eval 'exec 2>&1'; echo ok >&2"); got != "ok\n" {
 		t.Errorf("exec: %q", got)
+	}
+	if got := output(sh, "eval 'exec >/dev/null'; echo no"); got != "" {
+		t.Errorf("exec in eval: %q", got)
 	}
 }
 

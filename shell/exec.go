@@ -448,7 +448,7 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		case s.funcs[name] != nil:
 			cmdErr = s.callFunc(s.funcs[name], args, nio)
 		case builtinTab[name] != nil:
-			s.status = builtinTab[name].fn(s, s.stoppable(nio), args)
+			s.status = s.callBuiltin(name, args, nio)
 		default:
 			cmdErr = s.runUnknown(s.name0, name, args, nio)
 		}
@@ -462,6 +462,19 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		cleanup()
 	}
 	return cmdErr
+}
+
+// callBuiltin runs the builtin called name and returns its status.
+func (s *Shell) callBuiltin(name string, args []string, sio *IO) int {
+	switch name {
+	case "eval", ".", "source", "command":
+		// They run commands in this shell, each stoppable by itself. An exec
+		// among those has to redirect the shell, and so needs its streams and
+		// not a copy.
+	default:
+		sio = s.stoppable(sio)
+	}
+	return builtinTab[name].fn(s, sio, args)
 }
 
 func (s *Shell) callFunc(fn *FuncDef, args []string, sio *IO) error {

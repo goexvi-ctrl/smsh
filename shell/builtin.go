@@ -634,6 +634,9 @@ func biSource(s *Shell, sio *IO, args []string) int {
 		return errf(sio, ".", "filename argument required")
 	}
 	data, err := s.readFile(args[0])
+	if interrupted(err) {
+		return statusInterrupted
+	}
 	if err != nil {
 		return errf(sio, ".", "%v", asTyped(err, args[0]))
 	}
@@ -697,8 +700,8 @@ func biCommand(s *Shell, sio *IO, args []string) int {
 	if len(rest) == 0 {
 		return 0
 	}
-	if b := builtinTab[rest[0]]; b != nil {
-		return b.fn(s, sio, rest[1:])
+	if builtinTab[rest[0]] != nil {
+		return s.callBuiltin(rest[0], rest[1:], sio)
 	}
 	if err := s.runUnknown("command", rest[0], rest[1:], sio); err != nil {
 		panic(err)

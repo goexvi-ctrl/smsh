@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// An exec changes the shell it is in, and not the one around that.
-func TestExecInSubshell(t *testing.T) {
+// An exec changes the shell it is in, whatever runs it there, and not the one
+// around that.
+func TestExecRedirects(t *testing.T) {
 	for _, tc := range []struct{ name, src, want, file string }{
 		{"output", "(exec >f; echo a); echo b", "b\n", "a\n"},
 		{"errors", "(exec 2>f; echo a >&2); echo b >&2", "b\n", "a\n"},
@@ -16,6 +17,16 @@ func TestExecInSubshell(t *testing.T) {
 		{"trap", "(trap 'echo bye' EXIT; exec >f); echo b", "b\n", "bye\n"},
 		{"substitution", "x=$(exec >f; echo a); echo b$x", "b\n", "a\n"},
 		{"stage", "{ exec >f; echo a; } | cat; echo b", "b\n", "a\n"},
+		{"eval", "eval 'exec >f'; echo a", "", "a\n"},
+		{"eval in a subshell", "(eval 'exec >f'; echo a); echo b", "b\n", "a\n"},
+		{"eval in a stage", "{ eval 'exec >f'; echo a; } | cat; echo b", "b\n", "a\n"},
+		{"eval with a redirection", "eval 'exec >f; echo a' >g; echo b", "b\n", "a\n"},
+		{"eval for input", "echo a >f; eval 'exec <f'; read x; echo $x", "a\n", "a\n"},
+		{"source", "echo 'exec >f' >r; . ./r; echo a", "", "a\n"},
+		{"source in eval", "echo 'exec >f' >r; eval 'source ./r'; echo a", "", "a\n"},
+		{"command", "command exec >f; echo a", "", "a\n"},
+		{"command eval", "command eval 'exec >f'; echo a", "", "a\n"},
+		{"script", "echo '#!' >r; echo 'exec >f; echo a' >>r; ./r; echo b", "b\n", "a\n"},
 		{"group", "{ exec >f; }; echo a", "", "a\n"},
 	} {
 		dir := tempDir(t)
