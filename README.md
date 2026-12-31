@@ -24,6 +24,8 @@ or, in a copy of the source,
     go build -o smsh .
     go test ./...
 
+It runs on macOS, Linux and iOS. It does not build on Windows.
+
 ## Usage
 
     smsh                      # interactive prompt (when stdin is a tty)
