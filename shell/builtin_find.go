@@ -350,16 +350,16 @@ var findTypes = map[string]fs.FileMode{
 	"c": fs.ModeDevice | fs.ModeCharDevice,
 }
 
-// findClass matches the part of a pattern that our matcher would take for a
-// list of characters.
+// findClass matches the part of a pattern that names a class, or something else
+// that our matcher would take for a list of characters.
 var findClass = regexp.MustCompile(`\[[^]]*(\[:[^]]*:\]|\[\.[^]]*\.\]|\[=[^]]*=\])`)
 
 // test returns the test, or the limit of the depth, called name.
 func (p *findParser) test(name, arg string) (findExpr, error) {
 	switch name {
 	case "-name", "-iname", "-path":
-		if findClass.MatchString(arg) {
-			return nil, errors.New("classes such as [:alpha:] are not supported")
+		if m := findClass.FindStringSubmatch(arg); m != nil && sedClass(m[1]) == "" {
+			return nil, fmt.Errorf("%s is not supported", m[1])
 		}
 		return findMatch(name, arg), nil
 	case "-type":
@@ -404,9 +404,9 @@ func (p *findParser) test(name, arg string) (findExpr, error) {
 // shell expands, * and ? match a leading dot and a slash.
 func findMatch(test, pat string) findExpr {
 	if test == "-iname" {
-		pat = strings.ToLower(pat)
+		pat = strings.ReplaceAll(strings.ToLower(pat), "[:upper:]", "[:lower:]")
 	}
-	runes := []rune(pat)
+	runes := textRunes(pat)
 	return func(f *foundFile) bool {
 		s := f.name
 		switch test {
@@ -415,7 +415,7 @@ func findMatch(test, pat string) findExpr {
 		case "-path":
 			s = f.path
 		}
-		return matchRunes(runes, []rune(s))
+		return matchRunes(runes, textRunes(s))
 	}
 }
 

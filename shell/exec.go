@@ -53,10 +53,10 @@ func (s *Shell) runList(l *List, sio *IO) error {
 }
 
 func (s *Shell) runAndOr(ao *AndOr, sio *IO) error {
-	negated := false
+	last := 0 // the pipeline that ran last
 	run := func(i int, cond bool) error {
+		last = i
 		pl := ao.Pipes[i]
-		negated = pl.Negate
 		if cond {
 			s.condDepth++
 			defer func() { s.condDepth-- }()
@@ -74,15 +74,41 @@ func (s *Shell) runAndOr(ao *AndOr, sio *IO) error {
 			return err
 		}
 	}
-	if s.opts.errexit && s.status != 0 && s.condDepth == 0 && !negated {
+	// In "a && b" a failure of a is no reason to exit, whether or not it is
+	// the status of the whole.
+	if s.opts.Errexit && s.status != 0 && s.condDepth == 0 &&
+		last == len(ao.Pipes)-1 && ao.Pipes[last].checked() {
 		return exitErr{s.status}
 	}
 	return nil
 }
 
+// checked reports whether set -e looks at the status of pl. It does not after
+// a "!", nor for a command such as for or { }: it has looked at those inside,
+// and the status can be that of an "a && b" that it has let pass.
+func (pl *Pipeline) checked() bool {
+	if pl.Negate {
+		return false
+	}
+	if len(pl.Cmds) > 1 {
+		return true
+	}
+	switch c := pl.Cmds[0].(type) {
+	case *SimpleCmd:
+		return true
+	case *GroupCmd:
+		return c.Sub
+	}
+	return false
+}
+
 func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 	if s.ctx.Err() != nil {
 		return interruptErr{}
+	}
+	if pl.Negate {
+		s.condDepth++
+		defer func() { s.condDepth-- }()
 	}
 	var err error
 	if len(pl.Cmds) == 1 {
@@ -94,6 +120,8 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 		// "a | { b | c; d; }" the pipe from a is for d to read as well.
 		var myIn *io.PipeReader
 		var lastErr error
+		pipefail := s.opts.Pipefail
+		failed := make([]int, len(pl.Cmds)-1) // the statuses of all but the last
 		for i, cmd := range pl.Cmds {
 			isLast := i == len(pl.Cmds)-1
 			var pr *io.PipeReader
@@ -111,7 +139,7 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 			}
 			cio := &IO{in: prev, out: stdout, err: sio.err}
 			wg.Add(1)
-			go func(sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn *io.PipeReader, isLast bool) {
+			go func(i int, sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn *io.PipeReader, isLast bool) {
 				defer wg.Done()
 				defer end()
 				e := sh.contained(cio, func() error {
@@ -129,12 +157,20 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 				}
 				if isLast {
 					lastErr = e
+				} else if sh.ctx.Err() == nil {
+					// A stage whose reader has gone did not fail. Elsewhere
+					// "cmd | head -n 1" mostly does not either, since a pipe
+					// there has room for what is not read.
+					failed[i] = sh.status
 				}
-			}(sh, cmd, cio, pw, myIn, isLast)
+			}(i, sh, cmd, cio, pw, myIn, isLast)
 			prev, myIn = pr, pr
 		}
 		wg.Wait()
 		err = lastErr
+		for i := len(failed) - 1; pipefail && s.status == 0 && i >= 0; i-- {
+			s.status = failed[i]
+		}
 	}
 	if pl.Negate {
 		if s.status == 0 {
@@ -349,7 +385,7 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		assigns = append(assigns, assignVal{a.Name, v})
 	}
 
-	if s.opts.xtrace {
+	if s.opts.Xtrace {
 		var parts []string
 		for _, a := range assigns {
 			parts = append(parts, a.name+"="+a.val)
@@ -508,6 +544,10 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 	}
 	for _, r := range rs {
 		fd := r.FD
+		if strings.HasPrefix(r.Op, "<<") && fd > 0 {
+			cleanup()
+			return nil, nil, fmt.Errorf("input redirection for fd %d not supported", fd)
+		}
 		if r.Op == "<<" || r.Op == "<<-" {
 			body := r.Here.body
 			if !r.Here.quoted {
@@ -531,6 +571,8 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			return nil, nil, asTyped(err, target)
 		}
 		switch r.Op {
+		case "<<<":
+			nio.in = strings.NewReader(target + "\n")
 		case "<":
 			if fd > 0 {
 				return fail(fmt.Errorf("input redirection for fd %d not supported", fd))

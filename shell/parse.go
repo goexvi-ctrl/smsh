@@ -83,7 +83,7 @@ func (p *parser) parseProgram() (*List, error) {
 
 var redirOps = map[string]bool{
 	"<": true, ">": true, ">>": true, ">|": true,
-	"<&": true, ">&": true, "<>": true, "<<": true, "<<-": true,
+	"<&": true, ">&": true, "<>": true, "<<": true, "<<-": true, "<<<": true,
 }
 
 var reservedEnd = map[string]bool{

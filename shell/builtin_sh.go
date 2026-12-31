@@ -12,9 +12,9 @@ func init() {
 
 // biSh is the "sh"/"smsh" builtin. Like a real sh it runs a script:
 //
-//	sh [-efux] -c command [name [argument ...]]
-//	sh [-efux] file [argument ...]
-//	sh [-efux] [-s [argument ...]]
+//	sh [-efux] [-o name] -c command [name [argument ...]]
+//	sh [-efux] [-o name] file [argument ...]
+//	sh [-efux] [-o name] [-s [argument ...]]
 //
 // The last form reads the script from standard input, and is what makes vi's
 // "!Gsh" work: the filter feeds the buffer lines to sh's stdin, sh runs them,
@@ -38,17 +38,21 @@ func biSh(s *Shell, sio *IO, args []string) int {
 				command = true
 			case 's':
 				stdin = true
-			case 'e':
-				o.Errexit = true
-			case 'f':
-				o.Noglob = true
-			case 'u':
-				o.Nounset = true
-			case 'x':
-				o.Xtrace = true
+			case 'o':
+				if len(args) == 0 {
+					fmt.Fprintln(sio.err, "sh: -o: option requires an argument")
+					return 2
+				}
+				if err := o.Set(args[0], true); err != nil {
+					fmt.Fprintf(sio.err, "sh: %v\n", err)
+					return 2
+				}
+				args = args[1:]
 			default:
-				fmt.Fprintf(sio.err, "sh: unknown option -%c\n", c)
-				return 2
+				if !o.setLetter(c, true) {
+					fmt.Fprintf(sio.err, "sh: unknown option -%c\n", c)
+					return 2
+				}
 			}
 		}
 	}

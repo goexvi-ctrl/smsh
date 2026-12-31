@@ -18,13 +18,6 @@ type IO struct {
 	err io.Writer
 }
 
-type shellOpts struct {
-	errexit bool // -e
-	xtrace  bool // -x
-	nounset bool // -u
-	noglob  bool // -f
-}
-
 type savedVar struct {
 	val      string
 	exists   bool
@@ -40,7 +33,7 @@ type Shell struct {
 	params      []string
 	name0       string
 	status      int
-	opts        shellOpts
+	opts        Options
 	frames      []frame
 	traps       map[string]string
 	loopDepth   int
@@ -104,6 +97,7 @@ func (s *Shell) clone() *Shell {
 		name0:       s.name0,
 		status:      s.status,
 		opts:        s.opts,
+		condDepth:   s.condDepth, // -e does not count in "( ... ) ||" either
 		traps:       map[string]string{},
 		interactive: s.interactive,
 		bgWG:        s.bgWG,
@@ -186,16 +180,16 @@ func (s *Shell) specialVar(name string) (string, bool) {
 		return "0", true
 	case "-":
 		f := ""
-		if s.opts.errexit {
+		if s.opts.Errexit {
 			f += "e"
 		}
-		if s.opts.xtrace {
+		if s.opts.Xtrace {
 			f += "x"
 		}
-		if s.opts.nounset {
+		if s.opts.Nounset {
 			f += "u"
 		}
-		if s.opts.noglob {
+		if s.opts.Noglob {
 			f += "f"
 		}
 		return f, true

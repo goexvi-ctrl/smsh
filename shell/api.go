@@ -30,16 +30,66 @@ type Options struct {
 	Xtrace  bool // -x: print commands as they execute
 	Nounset bool // -u: error on expansion of an unset variable
 	Noglob  bool // -f: disable pathname expansion
+
+	// Pipefail: a pipeline has the status of the last command in it that
+	// failed. It has no letter, only the name pipefail.
+	Pipefail bool
+}
+
+// optionNames are the names for set -o, in order, with their letters.
+var optionNames = []struct {
+	name   string
+	letter rune // or 0
+}{
+	{"errexit", 'e'}, {"noglob", 'f'}, {"nounset", 'u'}, {"pipefail", 0}, {"xtrace", 'x'},
+}
+
+// Set turns the option with a name, such as "errexit", on or off, as set -o
+// and set +o do.
+func (o *Options) Set(name string, on bool) error {
+	flag := o.flag(name)
+	if flag == nil {
+		return fmt.Errorf("unknown option name %q", name)
+	}
+	*flag = on
+	return nil
+}
+
+func (o *Options) flag(name string) *bool {
+	switch name {
+	case "errexit":
+		return &o.Errexit
+	case "noglob":
+		return &o.Noglob
+	case "nounset":
+		return &o.Nounset
+	case "pipefail":
+		return &o.Pipefail
+	case "xtrace":
+		return &o.Xtrace
+	}
+	return nil
+}
+
+// setLetter is Set for an option letter. It reports whether there is one.
+func (o *Options) setLetter(letter rune, on bool) bool {
+	for _, n := range optionNames {
+		if n.letter == letter {
+			*o.flag(n.name) = on
+			return true
+		}
+	}
+	return false
 }
 
 // SetOptions replaces the shell option flags.
 func (s *Shell) SetOptions(o Options) {
-	s.opts = shellOpts{errexit: o.Errexit, xtrace: o.Xtrace, nounset: o.Nounset, noglob: o.Noglob}
+	s.opts = o
 }
 
 // Options reports the current shell option flags.
 func (s *Shell) Options() Options {
-	return Options{s.opts.errexit, s.opts.xtrace, s.opts.nounset, s.opts.noglob}
+	return s.opts
 }
 
 // NewIO returns the stream set a shell reads and writes through. Any of the

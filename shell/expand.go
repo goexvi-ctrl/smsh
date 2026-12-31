@@ -6,6 +6,8 @@ import (
 	"os/user"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type expMode int
@@ -182,7 +184,7 @@ func (e *expander) finish() []string {
 	e.delim()
 	var out []string
 	for _, f := range e.fields {
-		if e.mode == modeFields && !e.s.opts.noglob && hasGlobChar(f.pat) {
+		if e.mode == modeFields && !e.s.opts.Noglob && hasGlobChar(f.pat) {
 			if ms := e.s.globPattern(f.pat); len(ms) > 0 {
 				out = append(out, ms...)
 				continue
@@ -258,6 +260,13 @@ func (e *expander) scan(raw string) error {
 				i++
 			}
 		case '$':
+			if strings.HasPrefix(raw[i:], "$'") {
+				text, n := ansiQuoted(raw[i+2:])
+				e.addLit(text, true)
+				e.set = true
+				i += 2 + n
+				continue
+			}
 			ni, err := e.dollar(raw, i, false)
 			if err != nil {
 				return err
@@ -275,6 +284,68 @@ func (e *expander) scan(raw string) error {
 		}
 	}
 	return nil
+}
+
+// ansiQuoted expands the text of a $'...', which starts after the first quote
+// in raw, and returns the length of it, with the quote at the end. As in ksh, a
+// \ before any other character just goes, and a NUL ends the text.
+func ansiQuoted(raw string) (text string, n int) {
+	var b []byte
+	for n < len(raw) {
+		c := raw[n]
+		if c == '\'' {
+			n++
+			break
+		}
+		if c != '\\' || n+1 == len(raw) {
+			b = append(b, c)
+			n++
+			continue
+		}
+		switch c = raw[n+1]; c {
+		case 'E':
+			b = append(b, '\x1b')
+			n += 2
+		case 'c':
+			n += 2
+			if n < len(raw) {
+				c = raw[n] & 0x1f
+				if raw[n] == '?' {
+					c = 0x7f
+				}
+				b = append(b, c)
+				n++
+			}
+		case 'u', 'U':
+			end := n + 6
+			if c == 'U' {
+				end = n + 10
+			}
+			n += 2
+			var r uint32
+			start := n
+			for n < len(raw) && n < end && isHex(raw[n]) {
+				r = r<<4 | uint32(hexVal(raw[n]))
+				n++
+			}
+			if n == start {
+				b = append(b, c)
+			} else if r > unicode.MaxRune {
+				b = utf8.AppendRune(b, utf8.RuneError)
+			} else {
+				b = utf8.AppendRune(b, rune(r))
+			}
+		default:
+			t, size, _ := unescape(raw[n:], false, true)
+			if len(t) == 2 {
+				t = t[1:] // not an escape
+			}
+			b = append(b, t...)
+			n += size
+		}
+	}
+	text, _, _ = strings.Cut(string(b), "\x00")
+	return text, n
 }
 
 func (e *expander) tilde(raw string) int {
@@ -409,6 +480,9 @@ func (e *expander) dollar(raw string, i int, inDQ bool) (int, error) {
 		e.addParams(append([]string(nil), e.s.params...), c == '*', inDQ)
 		return i + 1, nil
 	case c >= '0' && c <= '9':
+		if n := int(c - '0'); n > len(e.s.params) && e.s.opts.Nounset {
+			return 0, errNotSet(raw[i : i+1])
+		}
 		e.addValue(e.s.positional(int(c-'0')), inDQ)
 		return i + 1, nil
 	case c == '?' || c == '$' || c == '#' || c == '!' || c == '-':
@@ -422,8 +496,8 @@ func (e *expander) dollar(raw string, i int, inDQ bool) (int, error) {
 		}
 		name := raw[i:j]
 		v, ok := e.s.getVar(name)
-		if !ok && e.s.opts.nounset {
-			return 0, fmt.Errorf("%s: parameter not set", name)
+		if !ok && e.s.opts.Nounset {
+			return 0, errNotSet(name)
 		}
 		e.addValue(v, inDQ)
 		return j, nil
@@ -481,10 +555,16 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 			return []string{strconv.Itoa(len(e.s.params))}, false, false, nil
 		}
 		if validName(rest) {
-			v, _ := e.s.getVar(rest)
+			v, ok := e.s.getVar(rest)
+			if !ok && e.s.opts.Nounset {
+				return nil, false, false, errNotSet(rest)
+			}
 			return []string{strconv.Itoa(len([]rune(v)))}, false, false, nil
 		}
 		if n, aerr := strconv.Atoi(rest); aerr == nil {
+			if n > len(e.s.params) && e.s.opts.Nounset {
+				return nil, false, false, errNotSet(rest)
+			}
 			return []string{strconv.Itoa(len([]rune(e.s.positional(n))))}, false, false, nil
 		}
 	}
@@ -532,16 +612,19 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 		isSet = ok
 	}
 
+	// Only the operators for it may meet a parameter that is not set.
+	forUnset := rest != "" && strings.IndexByte("-=+?", rest[0]) >= 0 ||
+		len(rest) > 1 && rest[0] == ':' && strings.IndexByte("-=+?", rest[1]) >= 0
+	if !isSet && !isParams && !forUnset && e.s.opts.Nounset {
+		return nil, false, false, errNotSet(name)
+	}
 	if rest == "" {
-		if !isSet && !isParams && e.s.opts.nounset {
-			return nil, false, false, fmt.Errorf("%s: parameter not set", name)
-		}
 		return vals, star, multi, nil
 	}
 
 	// parse the operator
 	var op string
-	for _, cand := range []string{":-", ":=", ":+", ":?", "##", "%%", "-", "=", "+", "?", "#", "%"} {
+	for _, cand := range []string{":-", ":=", ":+", ":?", "##", "%%", "//", "/#", "/%", "-", "=", "+", "?", "#", "%", "/", ":"} {
 		if strings.HasPrefix(rest, cand) {
 			op = cand
 			break
@@ -554,7 +637,7 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 
 	null := !isSet || (len(vals) == 1 && vals[0] == "") || (isParams && len(vals) == 0)
 	trigger := !isSet
-	if op[0] == ':' {
+	if len(op) == 2 && op[0] == ':' {
 		trigger = null
 	}
 
@@ -601,6 +684,34 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 			return []string{w}, false, false, nil
 		}
 		return []string{""}, false, false, nil
+	case ":":
+		if word == "" {
+			return nil, false, false, fmt.Errorf("bad substitution: ${%s}", content)
+		}
+		if vals, err = e.substring(vals, isParams, word); err != nil {
+			return nil, false, false, fmt.Errorf("%s: %v", name, err)
+		}
+		return vals, star, multi, nil
+	case "/", "//", "/#", "/%":
+		// The pattern cannot be empty, so a / at its start is part of it, as
+		// in ${path////:}.
+		first := 0
+		if op[len(op)-1] == '/' && strings.HasPrefix(word, "/") {
+			first = 1
+		}
+		cut, with, _ := cutWord(word[first:], '/')
+		_, pat, werr := e.subExpand(word[:first] + cut)
+		if werr != nil {
+			return nil, false, false, werr
+		}
+		if with, _, werr = e.subExpand(with); werr != nil {
+			return nil, false, false, werr
+		}
+		out := make([]string, len(vals))
+		for k, v := range vals {
+			out[k] = e.s.replacePat(v, op, pat, with)
+		}
+		return out, star, multi, nil
 	case "#", "##", "%", "%%":
 		_, pat, werr := e.subExpand(word)
 		if werr != nil {
@@ -619,18 +730,83 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 	return nil, false, false, fmt.Errorf("bad substitution: ${%s}", content)
 }
 
+func errNotSet(name string) error { return fmt.Errorf("%s: parameter not set", name) }
+
+// substring returns the part of vals that offset:length in word names. If they
+// are the parameters it is some of those, and otherwise characters of the one
+// value.
+func (e *expander) substring(vals []string, isParams bool, word string) ([]string, error) {
+	from, count, hasCount := cutWord(word, ':')
+	start, err := e.number(from)
+	if err != nil {
+		return nil, err
+	}
+	var rs []rune
+	size := 0
+	if isParams {
+		vals = append([]string{e.s.name0}, vals...) // $0 is at 0
+		size = len(vals)
+	} else {
+		rs = textRunes(vals[0])
+		size = len(rs)
+	}
+	if start < 0 {
+		start += int64(size)
+	}
+	if start < 0 || start > int64(size) {
+		return e.noSubstring(isParams), nil
+	}
+	end := int64(size)
+	if hasCount {
+		n, err := e.number(count)
+		if err != nil {
+			return nil, err
+		}
+		if n < 0 {
+			end += n // it is counted from the end, too
+		} else if n < end-start {
+			end = start + n
+		}
+	}
+	if start > end {
+		return e.noSubstring(isParams), nil
+	}
+	if isParams {
+		return vals[start:end], nil
+	}
+	return []string{runesText(rs[start:end])}, nil
+}
+
+// noSubstring is the result of substring if there is nothing at the place:
+// no parameters, or an empty value.
+func (e *expander) noSubstring(isParams bool) []string {
+	if isParams {
+		return nil
+	}
+	return []string{""}
+}
+
+// number is the value of an arithmetic expression, or 0 if it is empty.
+func (e *expander) number(expr string) (int64, error) {
+	text, err := e.s.expandHere(expr, e.io)
+	if err != nil || strings.TrimSpace(text) == "" {
+		return 0, err
+	}
+	return e.s.arith(text)
+}
+
 func (s *Shell) stripPrefix(val, pat string, longest bool) string {
-	rs, p := []rune(val), []rune(pat)
+	rs, p := textRunes(val), textRunes(pat)
 	if longest {
 		for i := len(rs); i >= 0 && s.ctx.Err() == nil; i-- {
 			if matchRunes(p, rs[:i]) {
-				return string(rs[i:])
+				return runesText(rs[i:])
 			}
 		}
 	} else {
 		for i := 0; i <= len(rs) && s.ctx.Err() == nil; i++ {
 			if matchRunes(p, rs[:i]) {
-				return string(rs[i:])
+				return runesText(rs[i:])
 			}
 		}
 	}
@@ -638,21 +814,28 @@ func (s *Shell) stripPrefix(val, pat string, longest bool) string {
 }
 
 func (s *Shell) stripSuffix(val, pat string, longest bool) string {
-	rs, p := []rune(val), []rune(pat)
+	rest, _ := s.cutSuffix(val, pat, longest)
+	return rest
+}
+
+// cutSuffix returns val without the match of pat at its end, and whether there
+// was one.
+func (s *Shell) cutSuffix(val, pat string, longest bool) (string, bool) {
+	rs, p := textRunes(val), textRunes(pat)
 	if longest {
 		for i := 0; i <= len(rs) && s.ctx.Err() == nil; i++ {
 			if matchRunes(p, rs[i:]) {
-				return string(rs[:i])
+				return runesText(rs[:i]), true
 			}
 		}
 	} else {
 		for i := len(rs); i >= 0 && s.ctx.Err() == nil; i-- {
 			if matchRunes(p, rs[i:]) {
-				return string(rs[:i])
+				return runesText(rs[:i]), true
 			}
 		}
 	}
-	return val
+	return val, false
 }
 
 // splitIFS splits val on IFS. lead/trail report whether val begins/ends

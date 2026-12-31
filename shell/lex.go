@@ -123,7 +123,7 @@ func (l *lexer) skipBlanks() {
 
 func (l *lexer) lexOp() token {
 	rest := l.src[l.pos:]
-	for _, op := range []string{"<<-", "<<", "&&", "||", ";;", ">>", "<&", ">&", "<>", ">|"} {
+	for _, op := range []string{"<<<", "<<-", "<<", "&&", "||", ";;", ">>", "<&", ">&", "<>", ">|"} {
 		if strings.HasPrefix(rest, op) {
 			l.pos += len(op)
 			if op == "<<" || op == "<<-" {
@@ -155,7 +155,7 @@ func (l *lexer) lexWord() string {
 		case c == '"':
 			l.scanDQ()
 		case c == '$':
-			l.scanDollar()
+			l.scanUnquotedDollar()
 		case c == '`':
 			l.scanBackquote()
 		case isMeta(c):
@@ -177,6 +177,26 @@ func (l *lexer) scanSQ() {
 		return
 	}
 	l.pos++ // closing '
+}
+
+// scanUnquotedDollar is scanDollar for a $ that is not in double quotes, where
+// it can also begin a $'...'.
+func (l *lexer) scanUnquotedDollar() {
+	if !strings.HasPrefix(l.src[l.pos:], "$'") {
+		l.scanDollar()
+		return
+	}
+	for l.pos += 2; l.pos < len(l.src); l.pos++ {
+		switch l.src[l.pos] {
+		case '\\':
+			l.pos++
+		case '\'':
+			l.pos++
+			return
+		}
+	}
+	l.pos = len(l.src)
+	l.incomplete = true
 }
 
 func (l *lexer) scanDQ() {
@@ -229,6 +249,8 @@ func (l *lexer) scanDollar() {
 		return
 	}
 	switch l.src[l.pos] {
+	case '$':
+		l.pos++ // $$ is a parameter, and the second $ begins nothing
 	case '(':
 		if l.pos+1 < len(l.src) && l.src[l.pos+1] == '(' {
 			l.pos += 2
@@ -262,6 +284,11 @@ func (l *lexer) scanParens(depth int, arith bool) {
 		case '`':
 			l.scanBackquote()
 			continue
+		case '$':
+			if n := l.pos + 1; n < len(l.src) && (l.src[n] == '\'' || l.src[n] == '$') {
+				l.scanUnquotedDollar()
+				continue
+			}
 		case '#':
 			if !arith && l.pos > 0 && strings.IndexByte(" \t\n;(|&", l.src[l.pos-1]) >= 0 {
 				for l.pos < len(l.src) && l.src[l.pos] != '\n' {
@@ -302,6 +329,11 @@ func (l *lexer) scanBraces() {
 		case '`':
 			l.scanBackquote()
 			continue
+		case '$':
+			if n := l.pos + 1; n < len(l.src) && (l.src[n] == '\'' || l.src[n] == '$') {
+				l.scanUnquotedDollar()
+				continue
+			}
 		case '{':
 			depth++
 		case '}':
@@ -350,6 +382,47 @@ func (l *lexer) collectHeredocs() {
 		h.body = b.String()
 	}
 	l.pending = nil
+}
+
+// cutWord cuts a word at the first sep that is not quoted or in an expansion.
+// If sep is a colon, the word is an arithmetic expression, in which those in
+// parentheses and of a ?: are not meant either.
+func cutWord(word string, sep byte) (before, after string, found bool) {
+	l := &lexer{src: word}
+	parens, choices := 0, 0
+	for l.pos < len(word) {
+		c := word[l.pos]
+		switch {
+		case c == '\\':
+			l.pos += 2
+			continue
+		case c == '\'':
+			l.scanSQ()
+			continue
+		case c == '"':
+			l.scanDQ()
+			continue
+		case c == '$':
+			l.scanUnquotedDollar()
+			continue
+		case c == '`':
+			l.scanBackquote()
+			continue
+		case c == sep && parens == 0 && choices == 0:
+			return word[:l.pos], word[l.pos+1:], true
+		case sep != ':':
+		case c == '(':
+			parens++
+		case c == ')':
+			parens--
+		case c == '?' && parens == 0:
+			choices++
+		case c == ':' && parens == 0:
+			choices--
+		}
+		l.pos++
+	}
+	return word, "", false
 }
 
 // unquoteDelim removes quoting from a heredoc delimiter word.

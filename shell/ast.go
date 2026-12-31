@@ -38,7 +38,7 @@ type Assign struct {
 // Redir is a redirection.
 type Redir struct {
 	FD     int    // explicit fd, or -1 for default
-	Op     string // < > >> >| >& <& <> << <<-
+	Op     string // < > >> >| >& <& <> << <<- <<<
 	Target *Word  // nil for heredocs
 	Here   *heredoc
 }

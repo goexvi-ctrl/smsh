@@ -87,7 +87,7 @@ func (t *sortSep) Set(value string, _ getopt.Option) error {
 	case value == "":
 		return errors.New("-t: the separator is empty")
 	case value == `\t`:
-		return errors.New(`-t: \t is two characters; for a tab write -t "$(printf '\t')"`)
+		return errors.New(`-t: \t is two characters; for a tab write -t $'\t'`)
 	case n < len(value):
 		return fmt.Errorf("-t: the separator is more than one character: %q", value)
 	}

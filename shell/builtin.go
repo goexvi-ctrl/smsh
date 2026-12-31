@@ -381,16 +381,17 @@ func biSet(s *Shell, sio *IO, args []string) int {
 			on := a[0] == '-'
 			ok := true
 			for _, c := range a[1:] {
-				switch c {
-				case 'e':
-					s.opts.errexit = on
-				case 'x':
-					s.opts.xtrace = on
-				case 'u':
-					s.opts.nounset = on
-				case 'f':
-					s.opts.noglob = on
-				default:
+				if c == 'o' {
+					if i+1 == len(args) {
+						s.listOptions(sio, on)
+						continue
+					}
+					i++ // the name is the next argument, as in -euo pipefail
+					if err := s.opts.Set(args[i], on); err != nil {
+						errf(sio, "set", "%v", err)
+						ok = false
+					}
+				} else if !s.opts.setLetter(c, on) {
 					errf(sio, "set", "unknown option %q", a)
 					ok = false
 				}
@@ -406,6 +407,24 @@ func biSet(s *Shell, sio *IO, args []string) int {
 		s.params = append([]string(nil), args[i:]...)
 	}
 	return 0
+}
+
+// listOptions prints the options that have names: as a table for set -o, and
+// for set +o as the commands that bring them back.
+func (s *Shell) listOptions(sio *IO, table bool) {
+	for _, n := range optionNames {
+		on := *s.opts.flag(n.name)
+		switch {
+		case table && on:
+			fmt.Fprintf(sio.out, "%-10s on\n", n.name)
+		case table:
+			fmt.Fprintf(sio.out, "%-10s off\n", n.name)
+		case on:
+			fmt.Fprintf(sio.out, "set -o %s\n", n.name)
+		default:
+			fmt.Fprintf(sio.out, "set +o %s\n", n.name)
+		}
+	}
 }
 
 func quoteVal(v string) string {

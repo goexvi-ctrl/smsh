@@ -426,6 +426,7 @@ its own too. To keep a script from changing anything, run it with
 | `'text'` | exactly this text; it cannot contain a `'` |
 | `"text"` | `$`, `` ` `` and `\` keep their meaning, but the result is one word |
 | `\c` | the character `c` itself |
+| `$'text'` | this text, in which `\n` is a new line, `\t` a tab, `\'` a `'`, `\\` a `\`, `\e` an escape character, and `\x41`, `\101` and `\u00e9` the characters with these numbers |
 
 Outside quotation marks, the value of a variable is split into words at
 blanks, tabs and new lines, and each word is then a file name pattern. That is
@@ -466,13 +467,23 @@ only and are passed to it.
 | `${#x}` | the number of characters in `x` |
 | `${x#pattern}`, `${x##pattern}` | `x` without the shortest, or longest, match at the start |
 | `${x%pattern}`, `${x%%pattern}` | `x` without the shortest, or longest, match at the end |
+| `${x/pattern/text}`, `${x//pattern/text}` | `x` with `text` in place of the first match, or of all; without `/text` the match is removed |
+| `${x/#pattern/text}`, `${x/%pattern/text}` | the same for a match at the start, or at the end |
+| `${x:start}`, `${x:start:length}` | the characters of `x` from `start` on, counted from 0, all or `length` of them |
 
-Without the colon, the first four look only at whether `x` is set.
+Without the colon, the first four look only at whether `x` is set. The
+[patterns](#file-name-patterns) are those of file names; a match in `/` is
+always the longest one.
+
+`start` and `length` are [arithmetic expressions](#arithmetic). A negative one
+is counted from the end, and needs a blank after the colon if it comes first:
+`${x: -3}`. `"${@:2}"` is all the arguments from the second on.
 
 ```sh
 p=/home/ann/notes.tar.gz
 echo "${p##*/}" "${p%/*}" "${p%.gz}" "${p%%.*}"
 echo "${editor:-vi}" "${#p}"
+echo "${p/ann/bob}" "${p//\//:}" "${p:6:3}" "${p: -2}"
 ```
 
 prints
@@ -480,6 +491,7 @@ prints
 ```text
 notes.tar.gz /home/ann /home/ann/notes.tar /home/ann/notes
 vi 22
+/home/bob/notes.tar.gz :home:ann:notes.tar.gz ann gz
 ```
 
 These are set by the shell:
@@ -555,6 +567,7 @@ names of the files that match it, in order.
 | `?` | one character |
 | `[abc]`, `[a-z]` | one of these characters |
 | `[!abc]` | one character that is not one of these |
+| `[[:digit:]]`, `[[:alpha:]_]` | one character of a class, or also a `_`; the classes are those of [`tr`](#tr) |
 
 A `*` does not match a `/` or the dot at the start of a name. If nothing
 matches, the word stays as it is. `~` at the start of a word is your home
@@ -573,6 +586,7 @@ expanded.
 | `>&2` | send the output where error messages go |
 | `<> file` | read from the file, and create it if it is missing |
 | `<< word` | read the lines that follow, up to a line that is just `word` |
+| `<<< word` | read `word`, as one line: `read -r first rest <<< "$line"` |
 
 Redirections are applied from left to right, so to put output and errors in
 one file write `> file 2>&1`. Only standard input, output and error (0, 1 and
@@ -610,6 +624,12 @@ when smsh starts.
 | `-f` | do not expand file name patterns |
 | `-u` | treat the use of an unset variable as an error |
 | `-x` | print each command before it runs, after a `+` |
+| `-o pipefail` | a pipe fails if any command in it does, and not only the last; its status is that of the last one that failed |
+
+The others have names for `-o` too: `errexit`, `noglob`, `nounset` and
+`xtrace`. `set -o` alone lists them all. Many scripts begin with
+`set -euo pipefail`. A command that ends early because the next one has read
+enough, as in `cat file | head -n 1`, has not failed.
 
 `trap 'commands' EXIT` runs the commands when the shell ends, however it ends.
 It is the place to remove a temporary file. A subshell and a nested `sh` have
@@ -947,7 +967,7 @@ between lines that are equal by those before it. Lines equal by all of them are
 ordered as whole lines, or with `-u` only the first is printed.
 
 *  Fields begin with the blanks before them, unless `-t` gives the character
-   that separates them, as in `-t ,`. For a tab write `-t "$(printf '\t')"`.
+   that separates them, as in `-t ,`. For a tab write `-t $'\t'`.
 *  After a key, `n`, `f` and `r` mean the same as the options, for this key
    only, and `b` leaves out the blanks at its start. A key with such letters
    does not follow the options `-b`, `-f`, `-n` and `-r`; the others do.
@@ -977,9 +997,9 @@ pears,9,Rome
 
 ### sh
 
-    sh [-efux] script [argument ...]
-    sh [-efux] -c 'commands' [name [argument ...]]
-    sh [-efux] [-s argument ...]
+    sh [-efux] [-o name] script [argument ...]
+    sh [-efux] [-o name] -c 'commands' [name [argument ...]]
+    sh [-efux] [-o name] [-s argument ...]
 
 `sh` runs a script in a new shell, which gets the exported variables and none
 of the functions. Nothing the script does to its variables or its current
@@ -1068,12 +1088,11 @@ These parts of ksh do not exist in smsh:
 | `((n++))`, `let` | `n=$((n + 1))` |
 | `for ((i = 0; i < 3; i++))` | `for i in $(seq 0 2)` |
 | arrays, `x+=text` | none; `x=${x}text` |
-| `${x/a/b}`, `${x:1:2}` | none; `sed` and `cut` do the same |
-| `{a,b}`, `$'\t'`, `<<<`, `<( )`, `&>`, `\|&` | none |
+| `{a,b}`, `<( )`, `&>`, `\|&` | none |
 | `2 ** 3`, fractions | none |
 | `select`, `print`, `alias`, `time`, `jobs` | none; use `echo` or `printf` for `print` |
 | `;&` in `case` | none |
-| `set -o name` | the letters `-e -f -u -x` |
+| `set -o name` | only `errexit`, `noglob`, `nounset`, `pipefail` and `xtrace` |
 
 `(( ))` is the one to watch for. It is read as two subshells, so `((n++))`
 reports that `n++` is not a command and leaves `n` as it was. A `>` in it

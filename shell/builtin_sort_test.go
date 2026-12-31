@@ -70,7 +70,7 @@ func TestSort(t *testing.T) {
 		{"sort -t: -k2", "a:b\nb:a\n", "b:a\na:b\n"},
 		{"sort -t ' ' -k 3", "a  2\nb  1\nc 0 3\n", "b  1\na  2\nc 0 3\n"},
 		{"sort -t é -k 2", "aéz\nbéy\nc\xc3y\n", "c\xc3y\nbéy\naéz\n"},
-		{`sort -t "$(printf '\t')" -k 2`, "a b\t2\nb a\t1\n", "b a\t1\na b\t2\n"},
+		{`sort -t $'\t' -k 2`, "a b\t2\nb a\t1\n", "b a\t1\na b\t2\n"},
 		{"sort -t '\t' -k 2", "a b\t2\nb a\t1\n", "b a\t1\na b\t2\n"},
 		{"sort -t - -k 2", "a-2\nb-1\n", "b-1\na-2\n"},
 	} {
@@ -84,7 +84,7 @@ func TestSortUsage(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{"sort -t ''", "the separator is empty"},
 		{"sort -t xy", `more than one character: "xy"`},
-		{`sort -t '\t'`, `for a tab write -t "$(printf '\t')"`},
+		{`sort -t '\t'`, `for a tab write -t $'\t'`},
 		{"sort -k ''", "a field number is missing"},
 		{"sort -k x", "a field number is missing"},
 		{"sort -k -1", "a field number is missing"},

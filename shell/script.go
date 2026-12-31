@@ -165,7 +165,7 @@ func (s *Shell) runScript(file, src string, args []string, sio *IO) error {
 		s.interactive, s.optIndex, s.optSub = was.interactive, was.optIndex, was.optSub
 		s.restoreVar("OPTIND", wasOptind)
 	}()
-	s.name0, s.params, s.opts, s.traps = file, args, shellOpts{}, map[string]string{}
+	s.name0, s.params, s.opts, s.traps = file, args, Options{}, map[string]string{}
 	s.frames, s.loopDepth, s.condDepth = nil, 0, 0
 	s.interactive, s.optIndex, s.optSub = false, 0, 0
 	s.unsetVar("OPTIND")

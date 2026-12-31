@@ -33,8 +33,8 @@ It runs on macOS, Linux and iOS. It does not build on Windows.
     smsh -c 'command'         # run a one-liner
     smsh < script.sh          # run a script from stdin
 
-Shell options: `-e` (errexit), `-x` (xtrace), `-u` (nounset), `-f` (noglob),
-also settable at runtime with `set -e` etc.
+Shell options: `-e` (errexit), `-x` (xtrace), `-u` (nounset), `-f` (noglob) and
+`-o pipefail`, also settable at runtime with `set -e` etc.
 
 Run `help` inside the shell for the full list of builtins.
 

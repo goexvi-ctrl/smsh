@@ -14,19 +14,20 @@ import (
 )
 
 type mainOptions struct {
-	Command string `getopt:"-c=COMMAND execute COMMAND and exit"`
-	Errexit bool   `getopt:"-e exit on the first command failure"`
-	Xtrace  bool   `getopt:"-x print commands as they execute"`
-	Nounset bool   `getopt:"-u error on expansion of unset variables"`
-	Noglob  bool   `getopt:"-f disable pathname expansion"`
-	Help    bool   `getopt:"--help -h display help and exit"`
+	Command string   `getopt:"-c=COMMAND execute COMMAND and exit"`
+	Errexit bool     `getopt:"-e exit on the first command failure"`
+	Xtrace  bool     `getopt:"-x print commands as they execute"`
+	Nounset bool     `getopt:"-u error on expansion of unset variables"`
+	Noglob  bool     `getopt:"-f disable pathname expansion"`
+	Names   []string `getopt:"-o=NAME turn on the option with this name, such as pipefail"`
+	Help    bool     `getopt:"--help -h display help and exit"`
 }
 
 func main() {
 	opts := &mainOptions{}
 	args := options.RegisterAndParse(opts)
 	if opts.Help {
-		fmt.Println("usage: smsh [-cexuf] [command_string | script_file] [args...]")
+		fmt.Println("usage: smsh [-cefux] [-o name] [command_string | script_file] [args...]")
 		fmt.Println("A builtin-only shell: it runs shell scripts using built-in")
 		fmt.Println("commands and never executes external programs.")
 		fmt.Println("Run 'help' inside the shell for the list of builtins.")
@@ -34,12 +35,19 @@ func main() {
 	}
 
 	sh := shell.New()
-	sh.SetOptions(shell.Options{
+	so := shell.Options{
 		Errexit: opts.Errexit,
 		Xtrace:  opts.Xtrace,
 		Nounset: opts.Nounset,
 		Noglob:  opts.Noglob,
-	})
+	}
+	for _, name := range opts.Names {
+		if err := so.Set(name, true); err != nil {
+			fmt.Fprintf(os.Stderr, "smsh: %v\n", err)
+			os.Exit(2)
+		}
+	}
+	sh.SetOptions(so)
 	// So that a cd in a background job, or in the middle of a pipe, does not
 	// move the whole shell. If the directory is gone, the process's will do.
 	_ = sh.SetDir(".")
