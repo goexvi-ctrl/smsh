@@ -40,7 +40,7 @@ func (s *Shell) runList(l *List, sio *IO) error {
 			go func(ao *AndOr) {
 				defer s.bgWG.Done()
 				defer cancel()
-				_ = cl.contained(bio, func() error { return cl.runAndOr(ao, bio) })
+				_ = cl.contained(bio, func() error { return cl.endCopy(cl.runAndOr(ao, bio), bio) })
 			}(ao)
 			s.status = 0
 			continue
@@ -114,7 +114,13 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 			go func(sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn *io.PipeReader, isLast bool) {
 				defer wg.Done()
 				defer end()
-				e := sh.contained(cio, func() error { return sh.runCommand(cmd, cio) })
+				e := sh.contained(cio, func() error {
+					err := sh.runCommand(cmd, cio)
+					if !isLast {
+						err = sh.endCopy(err, cio)
+					}
+					return err
+				})
 				if pw != nil {
 					pw.Close()
 				}
@@ -619,23 +625,32 @@ func getWriter(nio *IO, fd int) (io.Writer, error) {
 // working directory, if it belongs to the process, is put back.
 func (s *Shell) subshell(body *List, sio *IO) (int, error) {
 	cl := s.clone()
+	own := *sio // an exec in the subshell redirects the subshell
 	if wd, err := s.getwd(); err == nil {
 		defer s.returnTo(wd)
 	}
-	err := cl.runList(body, sio)
+	err := cl.endCopy(cl.runList(body, &own), &own)
+	return cl.status, err
+}
+
+// endCopy ends s, a copy of a shell for a subshell, a stage of a pipeline or a
+// background job, after its commands have returned err. It sets the status,
+// runs the EXIT trap if the commands set one, and returns what is left of err
+// for the shell that s is a copy of.
+func (s *Shell) endCopy(err error, sio *IO) error {
 	switch e := err.(type) {
 	case nil, breakErr, continueErr, returnErr:
 		err = nil
 	case exitErr:
-		cl.status, err = e.code, nil
+		s.status, err = e.code, nil
 	}
 	if s.ctx.Err() != nil {
-		// Even if body ended without an error: its output may be cut short,
-		// and must not become the arguments of a command.
-		cl.status, err = statusInterrupted, interruptErr{}
+		// Even if there was no error: the output may be cut short, and must
+		// not become the arguments of a command.
+		s.status, err = statusInterrupted, interruptErr{}
 	}
-	cl.runExitTrap(sio)
-	return cl.status, err
+	s.runExitTrap(sio)
+	return err
 }
 
 // returnTo puts the process back in the directory wd if a subshell has left

@@ -613,7 +613,8 @@ when smsh starts.
 
 `trap 'commands' EXIT` runs the commands when the shell ends, however it ends.
 It is the place to remove a temporary file. A subshell and a nested `sh` have
-an EXIT trap of their own. `trap - EXIT` removes it. Traps for signals can be
+an EXIT trap of their own, and so do a background command and each part of a
+pipe but the last. `trap - EXIT` removes it. Traps for signals can be
 set but never run, but the EXIT trap does run when `^C` ends a subshell, a
 nested `sh` or a `:!` command in GoVi. A second `^C` stops the trap. The trap
 also runs when a subshell or a nested `sh` ends because nobody reads its pipe.
