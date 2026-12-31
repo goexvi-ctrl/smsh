@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"io/fs"
 	"math/rand"
 	"net"
 	"os"
@@ -123,9 +124,9 @@ func TestLsLong(t *testing.T) {
 		{"ls -1l f", "-rw-r----- +1492 " + date + " f\n"},
 		{"ls -l1h f", "-rw-r----- +1.5K " + date + " f\n"},
 		{"ls -ld d", "drwxr-xr-x +[0-9]+ " + date + " d\n"},
-		{"ls -lF d", "Lrwx\\S+ +4 .{12} l@ -> \\.\\./f\ndrwxr-xr-x +[0-9]+ " + date + " sub/\n"},
-		{"ls -l ld", "Lrwx\\S+ +1 .{12} ld -> d\n"},
-		{"ls -l ld/ f", "-rw-r----- +1492 " + date + " f\n\nld/:\nLrwx.* l -> \\.\\./f\ndrwx.* sub\n"},
+		{"ls -lF d", "lrwx\\S+ +4 .{12} l@ -> \\.\\./f\ndrwxr-xr-x +[0-9]+ " + date + " sub/\n"},
+		{"ls -l ld", "lrwx\\S+ +1 .{12} ld -> d\n"},
+		{"ls -l ld/ f", "-rw-r----- +1492 " + date + " f\n\nld/:\nlrwx.* l -> \\.\\./f\ndrwx.* sub\n"},
 		{"ls -lR d/sub", "d/sub:\n"},
 	} {
 		if got := output(sh, tc.src); !regexp.MustCompile("^" + tc.want + "$").MatchString(got) {
@@ -383,6 +384,29 @@ func TestLsSystem(t *testing.T) {
 			if got.String() != want || status != wantStatus {
 				t.Errorf("ls %q\n got %q, status %d\nwant %q, status %d\nerrors %q", args, got.String(), status, want, wantStatus, errs.String())
 			}
+		}
+	}
+}
+
+func TestLsMode(t *testing.T) {
+	for _, tc := range []struct {
+		mode fs.FileMode
+		want string
+	}{
+		{0o644, "-rw-r--r--"},
+		{fs.ModeDir | 0o755, "drwxr-xr-x"},
+		{fs.ModeSymlink | 0o777, "lrwxrwxrwx"},
+		{fs.ModeNamedPipe | 0o600, "prw-------"},
+		{fs.ModeSocket | 0o600, "srw-------"},
+		{fs.ModeDevice | 0o640, "brw-r-----"},
+		{fs.ModeDevice | fs.ModeCharDevice | 0o666, "crw-rw-rw-"},
+		{fs.ModeDir | fs.ModeSticky | 0o777, "drwxrwxrwt"},
+		{fs.ModeDir | fs.ModeSticky | 0o770, "drwxrwx--T"},
+		{fs.ModeSetuid | 0o755, "-rwsr-xr-x"},
+		{fs.ModeSetgid | 0o745, "-rwxr-Sr-x"},
+	} {
+		if got := lsMode(tc.mode); got != tc.want {
+			t.Errorf("%v: got %s, want %s", tc.mode, got, tc.want)
 		}
 	}
 }

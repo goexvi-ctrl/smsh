@@ -240,12 +240,48 @@ func (l *lister) print(files []lsFile) {
 			if l.human {
 				size = humanSize(f.info.Size())
 			}
-			line = fmt.Sprintf("%s %8s %s %s", f.info.Mode(), size, lsTime(f.info.ModTime(), time.Now()), line)
+			line = fmt.Sprintf("%s %8s %s %s", lsMode(f.info.Mode()), size, lsTime(f.info.ModTime(), time.Now()), line)
 		}
 		l.w.WriteString(line)
 		l.w.WriteByte('\n')
 		l.printed = true
 	}
+}
+
+// lsMode writes a mode as ls has it. That of Go puts all it knows in front of
+// the permissions: "Lrwxr-xr-x" for a link, "dtrwxrwxrwx" for /tmp.
+func lsMode(m fs.FileMode) string {
+	kind := byte('-')
+	switch m.Type() {
+	case fs.ModeDir:
+		kind = 'd'
+	case fs.ModeSymlink:
+		kind = 'l'
+	case fs.ModeNamedPipe:
+		kind = 'p'
+	case fs.ModeSocket:
+		kind = 's'
+	case fs.ModeDevice:
+		kind = 'b'
+	case fs.ModeDevice | fs.ModeCharDevice:
+		kind = 'c'
+	}
+	b := []byte(m.Perm().String())
+	b[0] = kind
+	for _, special := range []struct {
+		bit   fs.FileMode
+		at    int
+		x, no byte // with permission to execute, and without
+	}{{fs.ModeSetuid, 3, 's', 'S'}, {fs.ModeSetgid, 6, 's', 'S'}, {fs.ModeSticky, 9, 't', 'T'}} {
+		switch {
+		case m&special.bit == 0:
+		case b[special.at] == 'x':
+			b[special.at] = special.x
+		default:
+			b[special.at] = special.no
+		}
+	}
+	return string(b)
 }
 
 // lsMark returns what -F puts after the name of f.

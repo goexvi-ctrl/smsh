@@ -196,7 +196,7 @@ func TestLsBrokenLink(t *testing.T) {
 		{"mkdir d; echo >d/f; ln -s d l; ls l", "f\n", 0, "d/ d/f= l->d"},
 	})
 	sh := inDir(t, tempDir(t))
-	if got := output(sh, "ln -s nowhere l; ls -l l"); !strings.HasPrefix(got, "L") || !strings.HasSuffix(got, " l -> nowhere\n") {
+	if got := output(sh, "ln -s nowhere l; ls -l l"); !strings.HasPrefix(got, "l") || !strings.HasSuffix(got, " l -> nowhere\n") {
 		t.Errorf("ls -l: %q", got)
 	}
 }
