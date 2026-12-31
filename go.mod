@@ -7,3 +7,5 @@ require (
 	github.com/pborman/options v1.5.0
 	github.com/rivo/uniseg v0.4.7
 )
+
+require golang.org/x/text v0.38.0

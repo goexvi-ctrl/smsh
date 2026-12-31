@@ -66,22 +66,7 @@ func (s *Shell) findScript(name string) (file, src string, err error) {
 	}
 	dirs := []string{""}
 	if !strings.Contains(name, "/") {
-		list, _ := s.getVar("PATH")
-		if list == "" {
-			return "", "", err
-		}
-		dirs = strings.Split(list, ":")
-		for i, dir := range dirs {
-			if dir == "" {
-				dir = "." // as in every shell
-			}
-			if dir == "~" || strings.HasPrefix(dir, "~/") {
-				// An assignment expands only the first ~ of PATH=~/bin:~/lib.
-				home, _ := s.getVar("HOME")
-				dir = home + dir[1:]
-			}
-			dirs[i] = strings.TrimSuffix(dir, "/") + "/"
-		}
+		dirs = s.scriptDirs()
 	}
 	for _, dir := range dirs {
 		for _, suffix := range []string{"", ".sh"} {
@@ -96,6 +81,27 @@ func (s *Shell) findScript(name string) (file, src string, err error) {
 		}
 	}
 	return file, "", err
+}
+
+// scriptDirs returns the directories of PATH, each with a slash at the end.
+func (s *Shell) scriptDirs() []string {
+	list, _ := s.getVar("PATH")
+	if list == "" {
+		return nil
+	}
+	dirs := strings.Split(list, ":")
+	for i, dir := range dirs {
+		if dir == "" {
+			dir = "." // as in every shell
+		}
+		if dir == "~" || strings.HasPrefix(dir, "~/") {
+			// An assignment expands only the first ~ of PATH=~/bin:~/lib.
+			home, _ := s.getVar("HOME")
+			dir = home + dir[1:]
+		}
+		dirs[i] = strings.TrimSuffix(dir, "/") + "/"
+	}
+	return dirs
 }
 
 // readScript returns the text of a script. It reads no more than the first two

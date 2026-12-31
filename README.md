@@ -61,6 +61,7 @@ Main entry points:
     sh.RunFile(path, args, io)        run a script file
     sh.REPL(io)                       interactive loop with $PS1/$PS2
     sh.LineREPL()                     the same, fed one line at a time
+    sh.Complete(line)                 what a tab at the end of line can add
     sh.SetOptions / sh.Options        the -e -x -u -f flags
     sh.SetArgs / sh.Args              $0 and the positional parameters
     sh.Var / SetVar / Export / Unset  shell variables
@@ -98,6 +99,15 @@ interrupt; `REPL` takes `shell.ErrInterrupted` from it as a `^C` at the prompt.
 `terminal.go` does this for the smsh command.  EXIT traps run after an
 interrupt, and another one stops them.
 
+`Complete` is for a host with an input line of its own.  Give it the line up to
+the cursor, or for a `LineREPL` call that one's `Complete`, which knows the
+lines before.  Put `Insert` in at the cursor, and if that is empty show `Names`:
+
+    c := repl.Complete("cat My")      // c.Insert is "\ Documents/"
+
+It completes commands, files and variables, runs nothing, and like the other
+methods must not be called while a command runs.
+
 ## What it supports
 
 Variables, quoting, pipes, redirection, here documents, `if`, `case`, `for`,
@@ -127,6 +137,7 @@ all of it, with examples, and lists the differences from ksh.
     shell/startup.go       $HOME/.smshrc
     shell/script.go        scripts found along $PATH
     shell/context.go       working directory, context and interrupt
+    shell/complete.go      completion of the word before the cursor
     shell/lex.go           tokenizer (quotes, operators, heredocs)
     shell/parse.go         recursive-descent parser -> AST (ast.go)
     shell/expand.go        word expansion: parameters, substitution, splitting
