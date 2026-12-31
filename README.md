@@ -11,10 +11,15 @@ Command-line flags of the individual builtins are parsed with
 builtin gets consistent option handling and auto-generated usage text
 (try `ls -Z` to see one).
 
-The shell itself lives in the importable package `smsh/shell`; `main.go` is
-just a thin command-line front end over it.
+The shell itself lives in the importable package
+`github.com/goexvi-ctrl/smsh/shell`; `main.go` is just a thin command-line
+front end over it.
 
 ## Building
+
+    go install github.com/goexvi-ctrl/smsh@latest
+
+or, in a copy of the source,
 
     go build -o smsh .
     go test ./...
@@ -73,47 +78,10 @@ builtin table is package-global, so register before starting a shell.
 
 ## What it supports
 
-Ordinary POSIX-style shell scripts run unchanged as long as they stick to
-the builtin command set:
-
-- Simple commands, pipelines (`|`), lists (`;` `&` `&&` `||`), `!` negation
-- `if`/`elif`/`else`, `while`, `until`, `for`, `case` (with `|` patterns),
-  `{ ...; }` groups, `( ... )` subshells
-- Functions (`name() ...` and ksh-style `function name ...`), `local`,
-  `return`, recursion
-- Quoting: `'...'`, `"..."`, backslash, line continuations
-- Parameter expansion: `$var`, `${var}`, `${var:-d}`, `${var:=d}`,
-  `${var:+d}`, `${var:?msg}`, `${#var}`, `${var#pat}`, `${var##pat}`,
-  `${var%pat}`, `${var%%pat}`, positionals, `$@ $* $# $? $$ $0 $! $-`
-- Command substitution `$(...)` and backticks, arithmetic `$((...))`
-  (full C-style operator set including assignment, `?:`, `++`/`--`)
-- Field splitting with custom `IFS`; proper `"$@"` semantics
-- Globbing: `*`, `?`, `[...]`, `[!...]` (unmatched patterns stay literal)
-- Redirections: `<`, `>`, `>>`, `>|`, `<>`, `2>`, `>&2`, `2>&1`, `<&-`,
-  heredocs `<<` and `<<-` (with quoted-delimiter suppression),
-  `exec > file` to redirect the shell itself
-- Tilde expansion, `~user`
-- Background jobs with `&` and `wait` (goroutines, no job control)
-- `set -e -x -u -f`, `trap ... EXIT`, `eval`, `.`/`source`, `getopts`,
-  `read` (with `-r`/`-p` and IFS-aware field assignment)
-
-### Builtins
-
-Shell: `: true false cd pwd echo printf exit return break continue shift
-set export readonly unset local typeset read eval source . test [ type
-command exec trap wait umask getopts help`
-
-Utilities: `ls cat cp mv rm mkdir rmdir touch ln chmod grep head tail wc
-sort uniq tr cut tee basename dirname seq sleep env date which fmt cfmt sh smsh`
-
-`fmt` fills paragraphs with the options and the output of the macOS `fmt`,
-so vi's `!}fmt` works; the package comment of `shell/textfmt` lists the few
-differences.
-
-`cfmt` is [github.com/pborman/cfmt](https://github.com/pborman/cfmt): it
-fills the comment block at the start of its input to `-n N` columns (80)
-and copies the rest through, so vi's `!}cfmt` works; its `--spell` (which
-runs `aspell`) is left out.
+Variables, quoting, pipes, redirection, here documents, `if`, `case`, `for`,
+`while`, `until`, functions, arithmetic, command substitution and file name
+patterns, with about sixty builtin commands. [MANUAL.md](MANUAL.md) describes
+all of it, with examples, and lists the differences from ksh.
 
 ## Deliberate limits
 
@@ -123,7 +91,10 @@ runs `aspell`) is left out.
 - File-descriptor redirection is limited to fds 0, 1, 2.
 - Background jobs are goroutines: there is no job control, `$!` is always 0.
 - `readonly` is accepted but not enforced; `typeset` flags are ignored.
-- No aliases, no `[[ ]]`, no arrays, no process substitution.
+- No aliases, no `[[ ]]`, no `(( ))`, no arrays, no process substitution.
+- The current directory and the umask are those of the process, so two shells
+  in one program share them.
+- A running command cannot be interrupted from outside.
 
 ## Layout
 
