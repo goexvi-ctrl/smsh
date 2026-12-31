@@ -65,7 +65,7 @@ func TestRestOfInput(t *testing.T) {
 		{"{ head -n 1 >/dev/null; cat; } <f", "b\nc\nd\n"},
 		{"cat f | { head -n 2 - >/dev/null; cat; }", "c\nd\n"},
 		{"{ grep -q b; cat; } <f", "c\nd\n"},
-		{"{ grep -l b -; cat; } <f", "-\nc\nd\n"},
+		{"{ grep -l b -; cat; } <f", "(standard input)\nc\nd\n"},
 		{"{ head -n 1 f; cat; } <f", "a\na\nb\nc\nd\n"},
 		{"{ tail -n 1; cat; } <f", "d\n"},
 	} {
@@ -98,7 +98,6 @@ func TestSeveralFiles(t *testing.T) {
 func TestNegativeCount(t *testing.T) {
 	runTable(t, []shTest{
 		{"head", "echo a | head -n -3", "head: the number of lines cannot be negative: -3\n", 2},
-		{"tail", "echo a | tail -n -3", "tail: the number of lines cannot be negative: -3\n", 2},
 	})
 }
 
@@ -121,7 +120,8 @@ func TestReadErrors(t *testing.T) {
 		{"wc -l d f", "       0 d\nwc: d: is a directory\n       1 f\n       1 total\n", 1},
 		{"grep x d f", "grep: d: is a directory\nf:x\n", 2}, // even though x is found
 		{"grep y d", "grep: d: is a directory\n", 2},
-		{"grep -q x d f", "grep: d: is a directory\n", 2},
+		{"grep -q x d f", "grep: d: is a directory\n", 0}, // f has it
+		{"grep -q nothere d f", "grep: d: is a directory\n", 2},
 		{"cat <d", "cat: standard input: is a directory\n", 1},
 		{"sort - <d", "sort: standard input: is a directory\n", 1},
 		{"tr a b <d", "tr: standard input: is a directory\n", 1},

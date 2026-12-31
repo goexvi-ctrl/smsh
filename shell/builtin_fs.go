@@ -9,7 +9,6 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -87,75 +86,6 @@ func biPwd(s *Shell, sio *IO, args []string) int {
 	}
 	fmt.Fprintln(sio.out, wd)
 	return 0
-}
-
-func biLs(s *Shell, sio *IO, args []string) int {
-	type lsOpts struct {
-		All  bool `getopt:"-a include entries whose names begin with a dot"`
-		Long bool `getopt:"-l use a long listing format"`
-		Dir  bool `getopt:"-d list directories themselves, not their contents"`
-	}
-	opts := &lsOpts{}
-	rest, ok := parseFlags("ls", opts, args, sio)
-	if !ok {
-		return 2
-	}
-	if len(rest) == 0 {
-		rest = []string{"."}
-	}
-	status := 0
-	printEntry := func(path, name string) {
-		if !opts.Long {
-			fmt.Fprintln(sio.out, name)
-			return
-		}
-		fi, err := os.Lstat(s.path(path))
-		if err != nil {
-			status = errf(sio, "ls", "%s: %v", path, pathErr(err))
-			return
-		}
-		fmt.Fprintf(sio.out, "%s %8d %s %s\n",
-			fi.Mode(), fi.Size(), fi.ModTime().Format("Jan _2 15:04"), name)
-	}
-	multi := len(rest) > 1
-	for ai, p := range rest {
-		fi, err := os.Stat(s.path(p))
-		if err != nil {
-			// A symbolic link that leads nowhere is there all the same.
-			fi, err = os.Lstat(s.path(p))
-		}
-		if err != nil {
-			status = errf(sio, "ls", "%s: %v", p, pathErr(err))
-			continue
-		}
-		if !fi.IsDir() || opts.Dir {
-			printEntry(p, p)
-			continue
-		}
-		ents, err := os.ReadDir(s.path(p))
-		if err != nil {
-			status = errf(sio, "ls", "%s: %v", p, pathErr(err))
-			continue
-		}
-		if multi {
-			if ai > 0 {
-				fmt.Fprintln(sio.out)
-			}
-			fmt.Fprintf(sio.out, "%s:\n", p)
-		}
-		names := make([]string, 0, len(ents))
-		for _, e := range ents {
-			if !opts.All && strings.HasPrefix(e.Name(), ".") {
-				continue
-			}
-			names = append(names, e.Name())
-		}
-		sort.Strings(names)
-		for _, n := range names {
-			printEntry(filepath.Join(p, n), n)
-		}
-	}
-	return status
 }
 
 func biCat(s *Shell, sio *IO, args []string) int {

@@ -690,25 +690,23 @@ name is standard input.
 | `expand [-i] [-t list]` | change tabs to spaces; the tab stops are 8 columns apart, with `-t 4` or `-4` 4 columns, and with `-t 4,8,20` at these; `-i` only at the start of a line |
 | `fmt` | fill paragraphs; `fmt -72` to 72 columns, and `fmt -h` lists the options |
 | `fold [-bs] [-w width]` | break lines longer than 80 columns, or `width`; `-s` after a blank where there is one, `-b` counting bytes |
-| `grep [-cFilnqv] pattern` | print the lines that match: `-c` count them, `-F` plain text and not a pattern, `-i` ignore case, `-l` only the names of the files, `-n` line numbers, `-q` print nothing, `-v` the lines that do not match |
+| `grep [-cFhHilnoqrRvw] [-A n] [-B n] [-C n] pattern [file ...]`, `grep -e pattern ... [file ...]` | [print the lines that match](#grep): `-c` count them, `-F` plain text and not a pattern, `-i` ignore case, `-l` only the names of the files, `-n` line numbers, `-o` only the parts that match, `-q` print nothing, `-r` search directories, `-v` the lines that do not match, `-w` match whole words |
 | `head [-n lines]` | print the first 10 lines, or as many as given |
 | `paste [-s] [-d list]` | join the lines of the files side by side with a tab, or in turn with the characters of the list, which can have `\n`, `\t`, `\\` and `\0` (nothing); `-s` puts the lines of each file in one. Each `-` takes the next line of standard input: `ls \| paste - - -` prints three columns |
 | `rev` | reverse the characters of each line |
 | `sed [-nE] script`, `sed [-nE] -e script ...` | [edit the lines by a script](#sed) and print them; `-n` prints only what the script does, and with `-E` (or `-r`) the patterns are extended ones |
 | `sha256sum` | print the SHA-256 checksum of each file, and its name |
-| `sort [-nru]` | sort the lines: `-n` by number, `-r` in reverse, `-u` each line once |
-| `tail [-n lines]` | print the last 10 lines, or as many as given |
+| `sort [-bfnru] [-t char] [-k key ...]` | sort the lines: `-n` by number, `-f` ignoring case, `-r` in reverse; `-u` prints only the first of the lines that compare equal. `-k` sorts [by a part of the line](#sort) |
+| `tail [-n lines]`, `tail -n +line` | print the last 10 lines, or as many as given; with a `+`, everything from the line with that number on, so `tail -n +2` leaves out the first |
 | `tee [-a] file ...` | copy standard input to the files and to the output; `-a` adds to the files |
-| `tr [-s] set1 set2`, `tr -d set1` | on standard input, replace the characters of one set with those of the other, or delete them; `-s` prints a repeated character once |
+| `tr [-cs] set1 set2`, `tr [-c] -d set1`, `tr [-c] -s set1`, `tr [-c] -ds set1 set2` | on standard input, [replace the characters of one set](#tr) with those of the other, or with `-d` delete them; `-s` prints a repeated character of the last set once; `-c` (or `-C`) takes all characters that are not in `set1` |
 | `unexpand [-a] [-t list]` | change the blanks at the start of a line to tabs, and with `-a` or `-t` all runs of two or more that reach a tab stop; `-t` is that of `expand` |
 | `uniq [-cdu]` | drop repeated neighboring lines: `-c` with counts, `-d` only repeated ones, `-u` only the others |
-| `wc [-clw]` | count lines, words and bytes: `-l`, `-w` and `-c` choose |
+| `wc [-clmw]` | count lines, words and bytes: `-l`, `-w` and `-c` choose, and `-m` counts characters, in which a byte that is not UTF-8 is one |
 
 The patterns of `grep` are Go's [regular
 expressions](https://pkg.go.dev/regexp/syntax), close to those of `grep -E`:
-write `a|b` and `(ab)+` without backslashes. A set of `tr` can have ranges
-(`a-z`) but not classes: `tr '[:lower:]' '[:upper:]'` gives wrong text without
-an error. Write `tr a-z A-Z`.
+write `a|b` and `(ab)+` without backslashes.
 
 ### Commands for files
 
@@ -722,7 +720,7 @@ an error. Write `tr a-z A-Z`.
 | `du [-hks] [path ...]` | the disk space that each directory takes with all that is in it, in units of 1024 bytes, as with `-k` (on macOS the unit without `-k` is 512): `-h` prints sizes such as `1.5K` and `12M`, `-s` only the sums for the paths given. A file with several links counts once |
 | `find [path ...] [expression]` | [list the files below a directory](#find), all of them or those that pass some tests |
 | `ln [-fs] file name` | make a link; `-s` a symbolic one, `-f` replacing what is there |
-| `ls [-adl] [file ...]` | list, one name to a line: `-a` with names that start with a dot, `-d` a directory itself, `-l` with permissions, size and time |
+| `ls [-1adFhlRrSt] [file ...]` | [list files and directories](#ls), one name to a line |
 | `mkdir [-p] directory ...` | create directories; `-p` with those above, and without complaint if they exist |
 | `mktemp [-d] [-t prefix \| template]` | create an empty file that only you can read, or with `-d` a directory, and print its name. It gets a new name in `$TMPDIR`, or in `/tmp`; `-t` chooses how that starts. A template such as `work.XXXXXX` is a name in the current directory in which the `X` at the end, three or more, are replaced |
 | `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete |
@@ -780,6 +778,101 @@ src/a.go
 src/b c.go
 src
 src/old
+```
+
+### grep
+
+`grep` prints the lines of the files, or of standard input, that match a
+pattern, as `grep -E` does elsewhere. The status is 0 if there were any, 1 if
+not, and 2 after an error.
+
+```sh
+mkdir -p src/lib
+printf '%s\n' 'int max;' 'int maximum;' 'return max;' >src/a.c
+printf '%s\n' '#define MAX 10' >src/lib/b.h
+grep -n int src/a.c
+grep -rnwi max src
+grep -A1 -e define -e maximum src/a.c src/lib/b.h
+grep -o 'max[a-z]*' src/a.c
+```
+
+prints
+
+```text
+1:int max;
+2:int maximum;
+src/a.c:1:int max;
+src/a.c:3:return max;
+src/lib/b.h:1:#define MAX 10
+src/a.c:int maximum;
+src/a.c-return max;
+--
+src/lib/b.h:#define MAX 10
+max
+maximum
+max
+```
+
+| Option | What it does |
+|---|---|
+| `-e pattern` | a pattern, also one that starts with `-`; with several, a line has to match one of them. Each line of a pattern is a pattern of its own |
+| `-r`, `-R` | search all files in the directories named, or in the current one. `-r` leaves out symbolic links, but for those named, and `-R` follows them |
+| `-w` | a match counts only without a letter, a digit or `_` on either side |
+| `-o` | print each part that matches on a line of its own; with `-v`, and for the lines of `-A`, `-B` and `-C`, whole lines |
+| `-A n`, `-B n`, `-C n` | print also the `n` lines after a match, before it, or both, with `-` instead of `:` after the name and the number, and `--` between groups |
+| `-H`, `-h` | print the name of the file before each line, or do not; without them that depends on whether there are several files, or `-r` |
+
+With `-r`, a file that contains a NUL character is a binary one, for which
+`grep` prints only `Binary file x matches`. FIFOs and devices in a directory are
+not read. The name of standard input is `(standard input)`.
+
+`-o` prints the longest match at each place, unless the pattern has a repetition
+such as `*?`, which prefers the shortest.
+
+### ls
+
+`ls` prints one name to a line, sorted. Of the names given, it lists the files
+first and then what is in each directory.
+
+| Option | What it does |
+|---|---|
+| `-a` | also names that start with a dot, but never `.` and `..` |
+| `-d` | a directory itself, not what is in it |
+| `-F` | put a `/` after a directory, `@` after a symbolic link, `*` after a file that can be executed, `\|` after a FIFO and `=` after a socket |
+| `-h` | with `-l`, sizes such as `1.5K` and `12M` |
+| `-l` | with permissions, size and time, and where a symbolic link leads; if the time is over six months ago, or in the future, the year takes the place of the time of day |
+| `-R` | also what is in the directories below, each under a line with its path and a `:`; symbolic links are not followed, and without `-a` directories whose names start with a dot are left out |
+| `-r` | in reverse order |
+| `-S` | the largest first |
+| `-t` | the newest first |
+| `-1` | nothing: there is always one name to a line |
+
+Of `-S` and `-t` the last counts, and files that are equal in it are sorted by
+name. The name of a symbolic link to a directory lists what is in that
+directory, but with `-d`, `-F` or `-l` the link itself; `ls -l link/` lists the
+directory all the same.
+
+```sh
+mkdir -p src/lib
+echo hello >src/lib/greeting
+echo hi >src/note
+ln -s note src/link
+ls -FR src
+ls -S src/note src/lib/greeting
+```
+
+prints
+
+```text
+src:
+lib/
+link@
+note
+
+src/lib:
+greeting
+src/lib/greeting
+src/note
 ```
 
 ### sed
@@ -841,6 +934,47 @@ There is no `-i`. Write to another file, then rename that:
 h i l N n P r t w x`), `-f`, back-references such as `\1` in a pattern, and
 escapes such as `\w`, `\b` and `\U` do not exist either. Each gives an error.
 
+### sort
+
+`sort` compares lines by their bytes, so capitals come before small letters.
+`-n` compares the number a line starts with, such as `-12.50`, of any length;
+a line without one counts as 0. It has no `+`, and ends at a comma: `1,000` is
+1.
+
+`-k start,end` compares only the fields from `start` to `end`, or to the end of
+the line if there is no `end`. With more than one `-k`, the next decides
+between lines that are equal by those before it. Lines equal by all of them are
+ordered as whole lines, or with `-u` only the first is printed.
+
+*  Fields begin with the blanks before them, unless `-t` gives the character
+   that separates them, as in `-t ,`. For a tab write `-t "$(printf '\t')"`.
+*  After a key, `n`, `f` and `r` mean the same as the options, for this key
+   only, and `b` leaves out the blanks at its start. A key with such letters
+   does not follow the options `-b`, `-f`, `-n` and `-r`; the others do.
+*  `2.3` is the third character of field 2: `-k 1.2,1.4` compares characters 2
+   to 4 of the first field.
+
+The end matters: `-k 2` is everything from field 2 on, and `-k 2,2` that field
+alone. This sorts by the second column, the largest number first, and then by
+name:
+
+```sh
+cat > stock << END
+pears,9,Rome
+figs,120,Izmir
+apples,9,Kent
+END
+sort -t , -k 2,2nr -k 1,1 stock
+```
+
+prints
+
+```text
+figs,120,Izmir
+apples,9,Kent
+pears,9,Rome
+```
+
 ### sh
 
     sh [-efux] script [argument ...]
@@ -855,6 +989,46 @@ look for the script along `PATH`.
 
 The last form reads the script from standard input. The commands in such a
 script have no input of their own, so a `read` in it fails.
+
+### tr
+
+A set of `tr` is a list of characters, such as `abc`, in which these are
+special:
+
+| In a set | Means |
+|---|---|
+| `a-z` | all characters from `a` to `z`; a `-` at the start or the end of the set is one |
+| `[:alpha:]` | a class, all letters; the others are `[:alnum:]`, `[:blank:]`, `[:cntrl:]`, `[:digit:]`, `[:graph:]`, `[:lower:]`, `[:print:]`, `[:punct:]`, `[:space:]`, `[:upper:]` and `[:xdigit:]` |
+| `\n`, `\t`, `\\`, `\-` | a new line, a tab, a backslash, a `-` |
+| `\101`, `\x41` | the byte with this octal or hexadecimal number |
+
+The first character of `set1` becomes the first of `set2`, and so on; if `set2`
+is shorter, its last character stands for the rest, and with `-c` for all. Two
+classes in `set2` convert case, `[:upper:]` where `set1` has `[:lower:]` and the
+other way round, and with `-ds` it can have any. If a class in `set1` meets
+several characters, as in `tr '[:upper:]' a-z`, only its ASCII characters are
+replaced.
+
+```sh
+echo 'Été 2024, à Paris' | tr '[:lower:]' '[:upper:]'
+echo 'one, two -- three' | tr -cs '[:alpha:]' '\n'
+echo 'a  b    c' | tr -s ' '
+```
+
+prints
+
+```text
+ÉTÉ 2024, À PARIS
+one
+two
+three
+a b c
+```
+
+Characters are those of UTF-8. A byte of 128 or more, such as `\377`, means one
+that is not part of a character, but `\303\251` is `é`, and a character all of
+whose bytes are in a set is in it too: `tr -d '\200-\377'` leaves only ASCII.
+`[=x=]`, and `[x*n]` in `set2`, are not supported and give an error.
 
 ### Reading options
 
