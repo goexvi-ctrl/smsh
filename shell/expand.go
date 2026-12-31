@@ -204,7 +204,7 @@ func (e *expander) scan(raw string) error {
 			switch c {
 			case '\\':
 				if i+1 < len(raw) && strings.IndexByte("$`\\", raw[i+1]) >= 0 {
-					e.addLit(string(raw[i+1]), true)
+					e.addLit(raw[i+1:i+2], true)
 					i += 2
 				} else {
 					e.addLit("\\", true)
@@ -223,7 +223,7 @@ func (e *expander) scan(raw string) error {
 				}
 				i = ni
 			default:
-				e.addLit(string(c), true)
+				e.addLit(raw[i:i+1], true)
 				i++
 			}
 			continue
@@ -251,7 +251,7 @@ func (e *expander) scan(raw string) error {
 					i += 2
 					continue
 				}
-				e.addLit(string(raw[i+1]), true)
+				e.addLit(raw[i+1:i+2], true)
 				i += 2
 			} else {
 				e.addLit("\\", true)
@@ -270,7 +270,7 @@ func (e *expander) scan(raw string) error {
 			}
 			i = ni
 		default:
-			e.addLit(string(c), false)
+			e.addLit(raw[i:i+1], false)
 			i++
 		}
 	}
@@ -337,7 +337,7 @@ func (e *expander) doubleQuote(raw string, i int) (int, error) {
 			}
 			i = ni
 		default:
-			e.addLit(string(c), true)
+			e.addLit(raw[i:i+1], true)
 			i++
 		}
 	}
