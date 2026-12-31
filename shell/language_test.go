@@ -215,6 +215,55 @@ func TestLongestPrefix(t *testing.T) {
 	}
 }
 
+// Quotes in the word of ${x:-word}.
+func TestQuotesInWord(t *testing.T) {
+	runTable(t, []shTest{
+		{"apostrophe", `echo "${x:-it's}" "${x-a'}" "${y=b'}$y"`, "it's a' b'b'\n", 0},
+		{"message", `echo "${1:?can't read it}"`, "smsh: 1: can't read it\n", 1},
+		{"in double quotes", `echo "${x:-'q'}" "${x:-"d  q"}" "${x:-""}" "${x:-~}"`, "'q' d  q  ~\n", 0},
+		{"escapes in double quotes", `echo "${x:-a\b\$\"\\\}c\'}"`, "a\\b$\"\\}c\\'\n", 0},
+		{"set", `x=1; echo "${x:-it's}" "${x:+it's}"`, "1 it's\n", 0},
+		{"nested", `echo "${x:-${y:-it's}}" "${x:-$(echo 'a}b')}"`, "it's a}b\n", 0},
+		{"pattern", `x="a'b}c"; echo "${x#a"'"}" "${x%'}c'}" "${x//\'}"`, "b}c a'b ab}c\n", 0},
+		{"brace", `x=1; echo "${x:-{a}}" "${y:-{a}}"`, "1} {a}\n", 0},
+		{"fields", `for i in ${x:-"a b" c d'e f'}; do echo "<$i>"; done`, "<a b>\n<c>\n<de f>\n", 0},
+		{"parameters", `set -- "a b" ''; for i in ${1+"$@"} "${x:-$@}"; do echo "<$i>"; done`, "<a b>\n<>\n<a b>\n<>\n", 0},
+		{"no parameters", `set -- ${1+"$@"}; echo $#`, "0\n", 0},
+		{"no file names", `(cd /; echo ${x:-'*'} ${x:-"?"*nothere})`, "* ?*nothere\n", 0},
+		{"empty field", `set -- ${x:-""} ${x:-} ${x:-''}; echo $#`, "2\n", 0},
+		{"home", `HOME=/h; echo ${x:-~} ${x:-"~"} ${x:-~/a}`, "/h ~ /h/a\n", 0},
+		{"assigned", `echo ${x:="a  b"} "$x"`, "a b a  b\n", 0},
+		{"assignment", `x=${y:-'a  b'}; echo "$x"`, "a  b\n", 0},
+		{"case", `case 'a*' in ${x:-'a*'}) echo yes;; esac; case ab in ${x:-"a*"}) echo no;; ${x:-a*}) echo ab;; esac`, "yes\nab\n", 0},
+		{"here document", "cat <<E\n${x:-it's} ${x:-\"a b\"} ${x:-\\}}\nE", "it's a b }\n", 0},
+		{"line of a here document", "cat <<E\na\\\nb\nE\ncat <<'E'\na\\\nb\nE", "ab\na\\\nb\n", 0},
+		{"open", `echo "${x:-it's"`, "smsh: syntax error: unexpected end of file\n", 2},
+	})
+}
+
+func TestQuotesInWordLikeKsh(t *testing.T) {
+	rnd := rand.New(rand.NewSource(4))
+	bare := []string{"a", " ", "b c", "'q  r'", `"d  e"`, "$v", `"$v"`, `\ `, "'*'", `"$@"`, "''", "${n-'x  y'}", `$(echo "s  t")`}
+	quoted := []string{"a", " ", "b  c", "'q  r'", "'", "$v", `\"`, `\}`, `\n`, "$@", "${n-it's}", `$(echo "s  t")`, "{"}
+	var scripts []string
+	for i := range 3000 {
+		word := ""
+		parts, q := bare, ""
+		if i%2 == 1 {
+			parts, q = quoted, `"`
+		}
+		for range 1 + rnd.Intn(4) {
+			word += parts[rnd.Intn(len(parts))]
+		}
+		op := []string{"n-", "n:-", "v+", "v:+", "n:=", "v-"}[rnd.Intn(6)]
+		if op == "n:=" && strings.Contains(word, "$@") {
+			continue
+		}
+		scripts = append(scripts, "set -f; set -- '1  2' 3; v='V  W'; for i in p"+q+"${"+op+word+"}"+q+"s; do echo \"<$i>\"; done; echo \"$n\"")
+	}
+	compareWithKsh(t, scripts)
+}
+
 // compareWithKsh runs each script here and in ksh.
 func compareWithKsh(t *testing.T, scripts []string) {
 	t.Helper()
@@ -321,7 +370,7 @@ func TestReplaceLong(t *testing.T) {
 }
 
 func FuzzParameter(f *testing.F) {
-	for _, s := range []string{"/a/b", "//[!a]*/$x", "/#~/", ":1:-1", ":(-2)", ":a?1:2:3", "/$'\\", "/%\\/", ":'", "//[[:", ":$((", "//\"/"} {
+	for _, s := range []string{"/a/b", "//[!a]*/$x", "/#~/", ":1:-1", ":(-2)", ":a?1:2:3", "/$'\\", "/%\\/", ":'", "//[[:", ":$((", "//\"/", "-it's", ":+\"$@\"", "-{\\}"} {
 		f.Add(s, "abc\xff é")
 	}
 	f.Fuzz(func(t *testing.T, form, val string) {
@@ -331,7 +380,7 @@ func FuzzParameter(f *testing.F) {
 		sh := New()
 		sh.setVar("x", val)
 		sh.SetArgs("name", val, "b")
-		for _, raw := range []string{"${x" + form + "}", "${@" + form + "}", "$'" + form + "'"} {
+		for _, raw := range []string{"${x" + form + "}", "${@" + form + "}", "$'" + form + "'", "\"${x" + form + "}\"", "${n" + form + "}", "\"${n" + form + "}\""} {
 			sh.expandFields(&Word{raw}, NewIO(nil, nil, nil))
 			cutWord(form, '/')
 			cutWord(form, ':')

@@ -32,6 +32,7 @@ type expander struct {
 	lit    []byte
 	pat    []byte
 	set    bool // current field is real even if empty
+	split  bool // text outside quotes is the result of an expansion
 
 	segAdded bool // inside "...": anything was added
 	segHadAt bool // inside "...": contained $@ expansion
@@ -56,11 +57,13 @@ func (s *Shell) expandBoth(raw string, sio *IO) (string, string, error) {
 	if err := e.scan(raw); err != nil {
 		return "", "", err
 	}
+	lit, pat := e.joined()
+	return lit, pat, nil
+}
+
+// joined ends the expansion of a single string and returns its two forms.
+func (e *expander) joined() (lit, pat string) {
 	e.delim()
-	if len(e.fields) == 0 {
-		return "", "", nil
-	}
-	lit, pat := "", ""
 	for i, f := range e.fields {
 		if i > 0 {
 			lit += " "
@@ -69,7 +72,7 @@ func (s *Shell) expandBoth(raw string, sio *IO) (string, string, error) {
 		lit += f.lit
 		pat += f.pat
 	}
-	return lit, pat, nil
+	return lit, pat
 }
 
 func (s *Shell) expandHere(body string, sio *IO) (string, error) {
@@ -205,7 +208,9 @@ func (e *expander) scan(raw string) error {
 		if e.mode == modeHere {
 			switch c {
 			case '\\':
-				if i+1 < len(raw) && strings.IndexByte("$`\\", raw[i+1]) >= 0 {
+				if i+1 < len(raw) && raw[i+1] == '\n' {
+					i += 2
+				} else if i+1 < len(raw) && strings.IndexByte("$`\\", raw[i+1]) >= 0 {
 					e.addLit(raw[i+1:i+2], true)
 					i += 2
 				} else {
@@ -279,11 +284,64 @@ func (e *expander) scan(raw string) error {
 			}
 			i = ni
 		default:
-			e.addLit(raw[i:i+1], false)
-			i++
+			n := 1
+			if e.split {
+				for i+n < len(raw) && strings.IndexByte("'\"\\$`", raw[i+n]) < 0 {
+					n++
+				}
+				e.addUnquoted(raw[i : i+n])
+			} else {
+				e.addLit(raw[i:i+n], false)
+			}
+			i += n
 		}
 	}
 	return nil
+}
+
+// word expands the word of ${x:-word} in the place of the whole. Its quotes
+// count: ${x:-"a b"} is one field, and ${1+"$@"} as many as there are
+// parameters. What is not quoted is split, like the value of x.
+func (e *expander) word(raw string, inDQ bool) error {
+	if !inDQ {
+		was := e.split
+		e.split = true
+		defer func() { e.split = was }()
+		return e.scan(raw)
+	}
+	for i := 0; i < len(raw); {
+		var err error
+		switch c := raw[i]; {
+		case c == '\\' && i+1 < len(raw) && raw[i+1] == '\n':
+			i += 2
+		case c == '\\' && i+1 < len(raw) && strings.IndexByte("$`\"\\}", raw[i+1]) >= 0:
+			e.addLit(raw[i+1:i+2], true)
+			i += 2
+		case c == '"':
+			i, err = e.doubleQuote(raw, i)
+		case c == '$':
+			i, err = e.dollar(raw, i, true)
+		case c == '`':
+			i, err = e.backquote(raw, i, true)
+		default:
+			e.addLit(raw[i:i+1], true)
+			i++
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wordText is the word of ${x:=word} or ${x:?word} as a single string.
+func (e *expander) wordText(raw string, inDQ bool) (string, error) {
+	sub := &expander{s: e.s, io: e.io, mode: modeSingle}
+	if err := sub.word(raw, inDQ); err != nil {
+		return "", err
+	}
+	text, _ := sub.joined()
+	return text, nil
 }
 
 // ansiQuoted expands the text of a $'...', which starts after the first quote
@@ -463,7 +521,7 @@ func (e *expander) dollar(raw string, i int, inDQ bool) (int, error) {
 		return end, nil
 	case c == '{':
 		l := &lexer{src: raw, pos: i + 1}
-		l.scanBraces()
+		l.scanBraces(inDQ)
 		end := l.pos
 		content := raw[i+1 : max(i+1, end-1)]
 		vals, star, multi, err := e.expandParam(content, inDQ)
@@ -543,7 +601,8 @@ func (e *expander) subExpand(word string) (string, string, error) {
 	return e.s.expandBoth(word, e.io)
 }
 
-// expandParam handles the contents of ${...}.
+// expandParam handles the contents of ${...}. If those call for a word it is
+// added here, and there are no vals.
 func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, multi bool, err error) {
 	if content == "" {
 		return nil, false, false, fmt.Errorf("bad substitution: ${}")
@@ -568,27 +627,11 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 			return []string{strconv.Itoa(len([]rune(e.s.positional(n))))}, false, false, nil
 		}
 	}
-	// parse the parameter name
-	var name string
-	i := 0
-	c := content[0]
-	switch {
-	case strings.IndexByte("@*#?-$!", c) >= 0:
-		name = string(c)
-		i = 1
-	case c >= '0' && c <= '9':
-		for i < len(content) && content[i] >= '0' && content[i] <= '9' {
-			i++
-		}
-		name = content[:i]
-	case isNameChar(c, 0):
-		for i < len(content) && isNameChar(content[i], 1) {
-			i++
-		}
-		name = content[:i]
-	default:
+	i := paramName(content)
+	if i == 0 {
 		return nil, false, false, fmt.Errorf("bad substitution: ${%s}", content)
 	}
+	name := content[:i]
 	rest := content[i:]
 
 	// fetch the value(s)
@@ -613,9 +656,7 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 	}
 
 	// Only the operators for it may meet a parameter that is not set.
-	forUnset := rest != "" && strings.IndexByte("-=+?", rest[0]) >= 0 ||
-		len(rest) > 1 && rest[0] == ':' && strings.IndexByte("-=+?", rest[1]) >= 0
-	if !isSet && !isParams && !forUnset && e.s.opts.Nounset {
+	if !isSet && !isParams && !hasWord(rest) && e.s.opts.Nounset {
 		return nil, false, false, errNotSet(name)
 	}
 	if rest == "" {
@@ -644,11 +685,7 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 	switch op {
 	case ":-", "-":
 		if trigger {
-			w, _, werr := e.subExpand(word)
-			if werr != nil {
-				return nil, false, false, werr
-			}
-			return []string{w}, false, false, nil
+			return nil, false, false, e.word(word, inDQ)
 		}
 		return vals, star, multi, nil
 	case ":=", "=":
@@ -656,7 +693,7 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 			if !validName(name) {
 				return nil, false, false, fmt.Errorf("%s: cannot assign", name)
 			}
-			w, _, werr := e.subExpand(word)
+			w, werr := e.wordText(word, inDQ)
 			if werr != nil {
 				return nil, false, false, werr
 			}
@@ -668,7 +705,7 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 		if trigger {
 			msg := "parameter null or not set"
 			if word != "" {
-				if w, _, werr := e.subExpand(word); werr == nil {
+				if w, werr := e.wordText(word, inDQ); werr == nil {
 					msg = w
 				}
 			}
@@ -676,14 +713,10 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 		}
 		return vals, star, multi, nil
 	case ":+", "+":
-		if !trigger {
-			w, _, werr := e.subExpand(word)
-			if werr != nil {
-				return nil, false, false, werr
-			}
-			return []string{w}, false, false, nil
+		if trigger {
+			return nil, false, false, nil
 		}
-		return []string{""}, false, false, nil
+		return nil, false, false, e.word(word, inDQ)
 	case ":":
 		if word == "" {
 			return nil, false, false, fmt.Errorf("bad substitution: ${%s}", content)

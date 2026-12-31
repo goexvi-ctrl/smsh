@@ -183,7 +183,7 @@ func (l *lexer) scanSQ() {
 // it can also begin a $'...'.
 func (l *lexer) scanUnquotedDollar() {
 	if !strings.HasPrefix(l.src[l.pos:], "$'") {
-		l.scanDollar()
+		l.scanDollar(false)
 		return
 	}
 	for l.pos += 2; l.pos < len(l.src); l.pos++ {
@@ -212,7 +212,7 @@ func (l *lexer) scanDQ() {
 			l.pos++
 			return
 		case '$':
-			l.scanDollar()
+			l.scanDollar(true)
 		case '`':
 			l.scanBackquote()
 		default:
@@ -243,7 +243,7 @@ func (l *lexer) scanBackquote() {
 
 // scanDollar is called with pos at '$'; it advances past $(...), $((...)),
 // or ${...}. Plain $name is left to the normal word scan.
-func (l *lexer) scanDollar() {
+func (l *lexer) scanDollar(inDQ bool) {
 	l.pos++ // $
 	if l.pos >= len(l.src) {
 		return
@@ -261,7 +261,7 @@ func (l *lexer) scanDollar() {
 		l.scanParens(1, false)
 	case '{':
 		l.pos++
-		l.scanBraces()
+		l.scanBraces(inDQ)
 	}
 }
 
@@ -310,42 +310,63 @@ func (l *lexer) scanParens(depth int, arith bool) {
 	l.incomplete = true
 }
 
-func (l *lexer) scanBraces() {
-	depth := 1
+// scanBraces advances past a ${...}, from after the brace. In double quotes a '
+// in the word of ${x:-word} is an ordinary character, as in "${1:?can't read}",
+// while in the pattern of ${x#pattern} it still quotes.
+func (l *lexer) scanBraces(inDQ bool) {
+	rest := l.src[l.pos:]
+	plain := inDQ && hasWord(rest[paramName(rest):])
 	for l.pos < len(l.src) {
-		switch l.src[l.pos] {
-		case '\\':
-			l.pos += 2
-			if l.pos > len(l.src) {
-				l.pos = len(l.src)
-			}
-			continue
-		case '\'':
+		switch c := l.src[l.pos]; {
+		case c == '\\':
+			l.pos = min(l.pos+2, len(l.src))
+		case c == '\'' && !plain:
 			l.scanSQ()
-			continue
-		case '"':
+		case c == '"':
 			l.scanDQ()
-			continue
-		case '`':
+		case c == '`':
 			l.scanBackquote()
-			continue
-		case '$':
-			if n := l.pos + 1; n < len(l.src) && (l.src[n] == '\'' || l.src[n] == '$') {
-				l.scanUnquotedDollar()
-				continue
-			}
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				l.pos++
-				return
-			}
+		case c == '$' && plain:
+			l.scanDollar(true)
+		case c == '$':
+			l.scanUnquotedDollar()
+		case c == '}':
+			l.pos++
+			return
+		default:
+			l.pos++
 		}
-		l.pos++
 	}
 	l.incomplete = true
+}
+
+// paramName returns the length of the parameter that the text of a ${...}
+// starts with.
+func paramName(text string) int {
+	if text == "" {
+		return 0
+	}
+	if strings.IndexByte("@*#?-$!", text[0]) >= 0 {
+		return 1
+	}
+	n := 0
+	if '0' <= text[0] && text[0] <= '9' {
+		for n < len(text) && '0' <= text[n] && text[n] <= '9' {
+			n++
+		}
+		return n
+	}
+	for n < len(text) && isNameChar(text[n], n) {
+		n++
+	}
+	return n
+}
+
+// hasWord reports whether op, which follows the parameter in a ${...}, is one
+// of those with a word to use instead, such as :- and +.
+func hasWord(op string) bool {
+	op = strings.TrimPrefix(op, ":")
+	return op != "" && strings.IndexByte("-=?+", op[0]) >= 0
 }
 
 // collectHeredocs reads heredoc bodies following a newline.

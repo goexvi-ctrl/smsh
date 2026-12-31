@@ -471,7 +471,9 @@ only and are passed to it.
 | `${x/#pattern/text}`, `${x/%pattern/text}` | the same for a match at the start, or at the end |
 | `${x:start}`, `${x:start:length}` | the characters of `x` from `start` on, counted from 0, all or `length` of them |
 
-Without the colon, the first four look only at whether `x` is set. The
+Without the colon, the first four look only at whether `x` is set. Quotes in
+their `word` count, as in `${x:-"two words"}`, but inside double quotes a `'` is
+an ordinary character: `"${1:?can't go on without a name}"`. The
 [patterns](#file-name-patterns) are those of file names; a match in `/` is
 always the longest one.
 
