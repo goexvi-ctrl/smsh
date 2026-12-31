@@ -223,7 +223,7 @@ func (f *formatter) split(line string) (indent int, words []word) {
 		if end < 0 {
 			end = len(line)
 		}
-		w := word{text: line[:end], width: textWidth(line[:end]), gap: gap}
+		w := word{text: line[:end], width: Width(line[:end]), gap: gap}
 		if len(words) == 0 {
 			indent, w.gap = gap, 0
 		} else if f.Squeeze && !f.Center {
@@ -375,8 +375,9 @@ func clean(line string) string {
 	return string(b)
 }
 
-// textWidth is the number of columns s takes on the screen.
-func textWidth(s string) int {
+// Width is the number of columns s takes on the screen. A tab or another
+// control character counts as none.
+func Width(s string) int {
 	for i := 0; i < len(s); i++ {
 		if s[i] < ' ' || s[i] > '~' {
 			return uniseg.StringWidth(s)

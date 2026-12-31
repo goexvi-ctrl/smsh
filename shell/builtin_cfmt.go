@@ -1,25 +1,29 @@
 package shell
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
-	"github.com/pborman/cfmt/comment"
+	"github.com/goexvi-ctrl/smsh/shell/textfmt"
 )
 
 func init() {
 	reg("cfmt", "reformat the comment at the start of the input", biCfmt)
 }
 
-// biCfmt is github.com/pborman/cfmt built in, so the vi idiom "!}cfmt"
-// reformats a block comment where no external program can run (the iPad).
-// Like cfmt, it fills the comment lines at the start of standard input to
-// --target columns (80) and copies everything from the first line that is
-// not a comment through unchanged. The delimiter is --delim, or else
-// whichever of "-- ", "//" and "#" the comment starts with, after any
-// indentation. cfmt's --spell is left out: it runs aspell.
+// biCfmt is cfmt built in, so the vi idiom "!}cfmt" reformats a block comment
+// where no external program can run (the iPad). It fills
+// text as github.com/pborman/cfmt does but shares no code with it: that one
+// keeps the comment in a package variable, which shells running side by side
+// in one process would mix up, and panics when there is no room for the text.
+// On purpose it also differs in these ways: lengths are columns on the screen
+// and not bytes, the directives of Go tools are left alone, and there is no
+// --spell, which runs aspell.
 func biCfmt(s *Shell, sio *IO, args []string) int {
 	type cfmtOpts struct {
 		Delim  string `getopt:"--delim=STRING -d comment delimiter (defaults to autodetect)"`
@@ -33,33 +37,180 @@ func biCfmt(s *Shell, sio *IO, args []string) int {
 	if len(rest) > 0 {
 		return errf(sio, "cfmt", "unexpected argument %q (cfmt reads standard input)", rest[0])
 	}
-	var text, code bytes.Buffer
-	if err := cfmtFormat(&text, &code, sio.in, opts.Target, opts.Delim); err != nil {
-		return errf(sio, "cfmt", "%v", err)
+	err := cfmtFormat(sio.out, sio.in, opts.Target, opts.Delim)
+	if errors.Is(err, io.ErrClosedPipe) {
+		return 1 // in "cfmt | head" the reader leaves early; that needs no message
 	}
-	if _, err := sio.out.Write(text.Bytes()); err != nil {
-		return errf(sio, "cfmt", "%v", err)
-	}
-	if _, err := sio.out.Write(code.Bytes()); err != nil {
+	if err != nil {
 		return errf(sio, "cfmt", "%v", err)
 	}
 	return 0
 }
 
-// cfmtFormat is comment.Format2 made safe to run inside the editor. The
-// formatter panics with an index out of range when the room left for the
-// text is less than a character -- a tiny --target, or a comment indented
-// so far that its tabs (8 columns each) use the target up -- which would
-// take the editor down with it rather than just fail the command. It also
-// builds the comment in a package variable that a panic leaves full, to be
-// prepended to the next comment formatted; formatting one non-comment line
-// with a wide target flushes it.
-func cfmtFormat(text, code io.Writer, in io.Reader, target int, delim string) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			comment.Format(io.Discard, strings.NewReader("x\n"), 1<<20, "//")
-			err = fmt.Errorf("comment does not fit in %d columns", target)
+const (
+	cfmtBlanks = " \t\r\n"
+	cfmtTab    = 8         // columns that a tab of indentation takes
+	cfmtExport = "export " // after the delimiter: a cgo directive, not a comment
+)
+
+// cfmtFormat copies r to w with the comment at its start filled to lines of
+// at most target columns, counting a tab of indentation as 8. A word too long
+// for that has a line of its own.
+//
+// The comment is the lines that begin as the first one does: with the same
+// indentation, all spaces or all tabs, and then delim. If delim is empty it is
+// whichever of "-- ", "//" and "#" is there. The first line without them ends
+// the comment, and is copied like all that follows.
+//
+// A line of the comment with nothing in it separates paragraphs. One whose
+// text is indented, by a tab or by more than one space, is kept as it is, and so is a directive (cfmtDirective).
+//
+// If there is no room for the text, nothing is written. All state is in the
+// call, and only the comment is held in memory.
+func cfmtFormat(w io.Writer, r io.Reader, target int, delim string) error {
+	delim = strings.TrimSpace(delim) // the blanks around it are not part of it
+	if strings.Contains(delim, "\n") {
+		return errors.New("the delimiter cannot contain a newline")
+	}
+	in := bufio.NewReader(&stickyReader{r: r})
+
+	// Errors are ignored until the Copy at the end, which gets them again.
+	start, _ := in.Peek(in.Size())
+	indent := cfmtIndent(string(start))
+	if delim == "" {
+		delim = cfmtDelim(string(start[len(indent):]))
+	}
+	c := &cfmtComment{prefix: indent + delim, target: target}
+	c.room = target - textfmt.Width(delim) - len(indent)
+	if strings.HasPrefix(indent, "\t") {
+		c.room = target - textfmt.Width(delim) - len(indent)*cfmtTab
+	}
+
+	for {
+		next, _ := in.Peek(len(c.prefix) + len(cfmtExport))
+		text, ok := strings.CutPrefix(string(next), c.prefix)
+		if !ok || text == cfmtExport {
+			break
 		}
-	}()
-	return comment.Format2(text, code, in, target, delim)
+		line, _ := in.ReadString('\n')
+		if err := c.add(strings.TrimRight(line[len(c.prefix):], cfmtBlanks)); err != nil {
+			return err
+		}
+	}
+	c.endParagraph()
+	if _, err := w.Write(c.out.Bytes()); err != nil {
+		return err
+	}
+	_, err := io.Copy(w, in)
+	return err
+}
+
+// cfmtIndent returns the spaces, or the tabs, that text begins with.
+func cfmtIndent(text string) string {
+	if text == "" || text[0] != ' ' && text[0] != '\t' {
+		return ""
+	}
+	return text[:len(text)-len(strings.TrimLeft(text, text[:1]))]
+}
+
+// cfmtDelim returns the delimiter of the comment that text begins with, or
+// one it does not begin with if it is no comment.
+func cfmtDelim(text string) string {
+	switch {
+	case strings.HasPrefix(text, "-- "):
+		return "--"
+	case strings.HasPrefix(text, "#"):
+		return "#"
+	}
+	return "//"
+}
+
+// cfmtComment is a comment being formatted.
+type cfmtComment struct {
+	prefix string // the indentation and the delimiter
+	target int    // as asked for
+	room   int    // what of it is left after prefix
+
+	para strings.Builder // the text of the paragraph so far, in one line
+	out  bytes.Buffer
+}
+
+// add takes the next line, without its prefix and the blanks at its end.
+func (c *cfmtComment) add(text string) error {
+	filled := strings.TrimPrefix(text, " ")
+	directive := strings.HasSuffix(c.prefix, "//") && cfmtDirective.MatchString(text)
+	if directive || filled == "" || filled[0] == ' ' || filled[0] == '\t' {
+		c.endParagraph()
+		if strings.HasPrefix(filled, "\t") {
+			text = filled // cfmt drops a space before a tab
+		}
+		c.out.WriteString(c.prefix + text + "\n")
+		return nil
+	}
+	if c.room < 1 {
+		return fmt.Errorf("comment does not fit in %d columns", c.target)
+	}
+	if c.para.Len() > 0 {
+		if strings.HasSuffix(c.para.String(), ".") {
+			c.para.WriteByte(' ') // two spaces after a sentence
+		}
+		c.para.WriteByte(' ')
+	}
+	c.para.WriteString(filled)
+	return nil
+}
+
+// endParagraph writes the paragraph, if there is one, in lines that fit. The
+// spaces between two words stay as they are unless the line is broken there.
+func (c *cfmtComment) endParagraph() {
+	text := c.para.String()
+	c.para.Reset()
+	if text == "" {
+		return
+	}
+	start, end, col := 0, 0, 0 // the line so far is text[start:end], col wide
+	for end < len(text) {
+		word := len(text) - len(strings.TrimLeft(text[end:], cfmtBlanks))
+		next := len(text)
+		if n := strings.IndexAny(text[word:], cfmtBlanks); n >= 0 {
+			next = word + n
+		}
+		width := textfmt.Width(text[word:next])
+		// Before the text there is a space, so it has to be shorter than room.
+		if gap := word - end; start == end || col+gap+width < c.room {
+			col += gap + width
+		} else {
+			c.line(text[start:end])
+			start, col = word, width
+		}
+		end = next
+	}
+	c.line(text[start:])
+}
+
+func (c *cfmtComment) line(text string) {
+	c.out.WriteString(c.prefix + " " + text + "\n")
+}
+
+// cfmtDirective matches what follows the "//" of a comment that is meant for a
+// tool, and stops being one with a space there or other text around it. These
+// are the ones that gofmt knows, such as "//go:generate" and "//line x.go:1",
+// and golangci-lint's "//nolint". gofmt's "//export" is cfmtExport.
+var cfmtDirective = regexp.MustCompile(`^([a-z0-9]+:[a-z0-9]|line .*:[0-9]+$|extern |nolint( |$))`)
+
+// stickyReader returns the first error of r, end of file included, for every
+// Read after it. bufio.Reader forgets one once it has returned it, and would
+// go on to wait for more from a terminal after ^D.
+type stickyReader struct {
+	r   io.Reader
+	err error
+}
+
+func (s *stickyReader) Read(p []byte) (int, error) {
+	if s.err != nil {
+		return 0, s.err
+	}
+	n, err := s.r.Read(p)
+	s.err = err
+	return n, err
 }

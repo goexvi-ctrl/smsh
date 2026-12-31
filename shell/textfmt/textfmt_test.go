@@ -216,8 +216,8 @@ func TestProperties(t *testing.T) {
 			if strings.TrimRight(line, " \t") != line {
 				t.Fatalf("trailing blank: %q", line)
 			}
-			if line != "" && line[0] != '.' && len(strings.Fields(line)) > 1 && textWidth(line) > o.Max {
-				t.Fatalf("max %d: line of %d: %q", o.Max, textWidth(line), line)
+			if line != "" && line[0] != '.' && len(strings.Fields(line)) > 1 && Width(line) > o.Max {
+				t.Fatalf("max %d: line of %d: %q", o.Max, Width(line), line)
 			}
 		}
 	}
