@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"sort"
@@ -204,7 +205,7 @@ func biDate(s *Shell, sio *IO, args []string) int {
 func biWhich(s *Shell, sio *IO, args []string) int {
 	status := 0
 	for _, name := range args {
-		if where := s.which(name); where != "" {
+		if where := cmp.Or(s.aliasLine(name), s.which(name)); where != "" {
 			fmt.Fprintln(sio.out, where)
 		} else {
 			status = 1

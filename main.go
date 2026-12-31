@@ -52,6 +52,10 @@ func main() {
 	// move the whole shell. If the directory is gone, the process's will do.
 	_ = sh.SetDir(".")
 	sio := shell.StdIO()
+	term := newConsole(sh)
+	if term != nil {
+		sh.SetTerminal(term)
+	}
 
 	switch {
 	case opts.Command != "":
@@ -66,7 +70,7 @@ func main() {
 		}
 	default:
 		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
-			repl(sh, sio)
+			repl(sh, term, sio)
 		} else {
 			data, _ := io.ReadAll(os.Stdin)
 			sh.Run(string(data), sio)

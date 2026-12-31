@@ -71,6 +71,7 @@ Main entry points:
     sh.SetDir / Dir / Path            a working directory of the shell's own
     sh.SetContext / Context           what ends the shell and all it runs
     sh.Interrupt()                    stop the running command, as ^C does
+    sh.SetTerminal(t)                 a screen and a keyboard for more
 
 You can add commands of your own, which then behave like any other builtin
 (redirectable, pipeable):
@@ -108,12 +109,17 @@ lines before.  Put `Insert` in at the cursor, and if that is empty show `Names`:
 It completes commands, files and variables, runs nothing, and like the other
 methods must not be called while a command runs.
 
+`more` needs a `shell.Terminal`: the size of the screen, and the keys as they are
+pressed even if its input is a pipe.  Give one to `SetTerminal`.  Without it
+`more` copies its input like `cat`, which is what you want where the output goes
+to a view that scrolls.  `terminal.go` has the one of the smsh command.
+
 ## What it supports
 
 Variables, quoting, pipes, redirection, here documents, `if`, `case`, `for`,
-`while`, `until`, functions, arithmetic, command substitution and file name
-patterns, with nearly eighty builtin commands. [MANUAL.md](MANUAL.md) describes
-all of it, with examples, and lists the differences from ksh.
+`while`, `until`, functions, aliases, arithmetic, command substitution and file
+name patterns, with about eighty builtin commands. [MANUAL.md](MANUAL.md)
+describes all of it, with examples, and lists the differences from ksh.
 
 ## Deliberate limits
 
@@ -125,20 +131,21 @@ all of it, with examples, and lists the differences from ksh.
 - File-descriptor redirection is limited to fds 0, 1, 2.
 - Background jobs are goroutines: there is no job control, `$!` is always 0.
 - `readonly` is accepted but not enforced; `typeset` flags are ignored.
-- No aliases, no `[[ ]]`, no `(( ))`, no arrays, no process substitution.
+- No `[[ ]]`, no `(( ))`, no arrays, no process substitution.
 - The umask is that of the process, so two shells in one program share it. So
   is the current directory, unless the host calls `SetDir`.
 
 ## Layout
 
     main.go                entry point, -c / script / interactive REPL
-    terminal.go            ^C at the terminal
+    terminal.go            ^C at the terminal, and its keys for more
     shell/api.go           the exported API (New, IO, Run, REPL, ...)
     shell/startup.go       $HOME/.smshrc
     shell/script.go        scripts found along $PATH
     shell/context.go       working directory, context and interrupt
     shell/complete.go      completion of the word before the cursor
     shell/lex.go           tokenizer (quotes, operators, heredocs)
+    shell/alias.go         aliases
     shell/parse.go         recursive-descent parser -> AST (ast.go)
     shell/expand.go        word expansion: parameters, substitution, splitting
     shell/arith.go         $(( )) evaluator

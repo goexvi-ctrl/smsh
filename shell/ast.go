@@ -5,6 +5,11 @@ package shell
 // List is a sequence of and-or lists separated by ; & or newlines.
 type List struct {
 	AndOrs []*AndOr
+
+	// Of a whole script only: its source, for parsing the rest of it again when
+	// an alias changes, and the number of lines before that.
+	src   string
+	above int
 }
 
 // AndOr is a sequence of pipelines joined by && and ||.
@@ -12,6 +17,7 @@ type AndOr struct {
 	Pipes []*Pipeline
 	Ops   []string // between Pipes[i] and Pipes[i+1]: "&&" or "||"
 	Bg    bool     // terminated by &
+	rest  int      // how much source follows its line, or -1 if more is on it
 }
 
 // Pipeline is one or more commands joined by |.

@@ -26,10 +26,25 @@ type eofReader struct{}
 func (eofReader) Read([]byte) (int, error) { return 0, io.EOF }
 
 func (s *Shell) runList(l *List, sio *IO) error {
-	for _, ao := range l.AndOrs {
+	changes := s.aliasChanges
+	for i := 0; i < len(l.AndOrs); i++ {
+		if i > 0 && l.src != "" && s.aliasChanges != changes && l.AndOrs[i-1].rest >= 0 {
+			rest, err := s.parseRest(l, l.AndOrs[i-1])
+			if err != nil {
+				fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
+				s.status = 2
+				return nil
+			}
+			if len(rest.AndOrs) == 0 {
+				return nil
+			}
+			l, i, changes = rest, 0, s.aliasChanges
+		}
+		ao := l.AndOrs[i]
 		if ao.Bg {
 			cl := s.clone()
 			cl.running = &running{} // ^C is not for background jobs
+			cl.term = nil           // nor are the other keys
 			ctx, cancel := context.WithCancel(s.base)
 			cl.ctx = ctx
 			// A pipe without a reader ends the job, and not the stage that
@@ -348,7 +363,7 @@ func (s *Shell) expandFail(err error, sio *IO) error {
 // assignWords are commands whose arguments are treated as assignments
 // (no field splitting of NAME=value words).
 var assignWords = map[string]bool{
-	"export": true, "local": true, "typeset": true, "readonly": true,
+	"alias": true, "export": true, "local": true, "typeset": true, "readonly": true,
 }
 
 func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
@@ -721,7 +736,7 @@ func (s *Shell) returnTo(wd string) {
 
 // commandSubst runs src in a subshell and returns its captured output.
 func (s *Shell) commandSubst(src string, sio *IO) (string, error) {
-	prog, err := parseScript(src)
+	prog, err := s.parse(src)
 	if err != nil {
 		if err == ErrIncomplete {
 			err = fmt.Errorf("unexpected end of input")

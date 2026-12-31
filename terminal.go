@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"os"
 	"os/signal"
 	"sync"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/goexvi-ctrl/smsh/shell"
 )
@@ -86,10 +89,126 @@ func (t *terminal) interrupt() {
 	t.stop = make(chan struct{})
 }
 
-// repl runs sh at the terminal. ^C stops the command, or drops the line being
-// typed, and not smsh.
-func repl(sh *shell.Shell, sio *shell.IO) {
+// A console is the terminal that smsh runs at, as a shell.Terminal.
+type console struct {
+	sh *shell.Shell
+
+	mu   sync.Mutex
+	repl *terminal // the standard input of an interactive shell, or nil
+	tty  *terminal // /dev/tty, if there is no repl and it has been needed
+	held bool      // a command has the keyboard
+}
+
+// newConsole returns the terminal for sh, or nil if it is one that cannot do
+// what a shell.Terminal has to.
+func newConsole(sh *shell.Shell) *console {
+	if term := os.Getenv("TERM"); term == "" || term == "dumb" {
+		return nil
+	}
+	return &console{sh: sh}
+}
+
+func (c *console) Is(stream any) bool {
+	if t, ok := stream.(*terminal); ok {
+		stream = t.in
+	}
+	f, ok := stream.(*os.File)
+	if !ok {
+		return false
+	}
+	_, err := unix.IoctlGetTermios(int(f.Fd()), getTermios)
+	return err == nil
+}
+
+func (c *console) Size() (lines, columns int) {
+	for fd := range 3 {
+		if ws, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ); err == nil {
+			return int(ws.Row), int(ws.Col)
+		}
+	}
+	return 0, 0
+}
+
+// Keys has the terminal pass on each key at once and not show it. Only the
+// keys for an interrupt still do what they did.
+func (c *console) Keys() (io.Reader, func(), error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.held {
+		return nil, nil, errors.New("the keyboard is in use")
+	}
+	keys := c.repl
+	if keys == nil {
+		// Standard input can be a file or a pipe.
+		if c.tty == nil {
+			tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+			if err != nil {
+				return nil, nil, err
+			}
+			c.tty = newTerminal(tty)
+		}
+		keys = c.tty
+	}
+	f, ok := keys.in.(*os.File)
+	if !ok {
+		return nil, nil, errors.New("the keyboard is not a terminal")
+	}
+	fd := int(f.Fd())
+	was, err := unix.IoctlGetTermios(fd, getTermios)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw := *was
+	raw.Lflag &^= unix.ICANON | unix.ECHO | unix.IEXTEN
+	raw.Cc[unix.VMIN], raw.Cc[unix.VTIME] = 1, 0
+	raw.Cc[unix.VSUSP], raw.Cc[unix.VQUIT] = disabledKey, disabledKey
+	if err := unix.IoctlSetTermios(fd, setTermios, &raw); err != nil {
+		return nil, nil, err
+	}
+	c.held = true
+	restore := func() { unix.IoctlSetTermios(fd, setTermios, was) }
+
+	// What ends smsh must not leave the terminal like this.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGHUP)
+	if c.repl == nil {
+		signal.Notify(sig, syscall.SIGINT) // repl has it otherwise
+	}
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case s := <-sig:
+				if s == syscall.SIGINT {
+					c.sh.Interrupt()
+					keys.interrupt()
+					continue
+				}
+				restore()
+				signal.Reset(s)
+				syscall.Kill(os.Getpid(), s.(syscall.Signal))
+			}
+		}
+	}()
+	return keys, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		signal.Stop(sig)
+		close(done)
+		restore()
+		c.held = false
+	}, nil
+}
+
+// repl runs sh at the terminal, which is c unless that is nil. ^C stops the
+// command, or drops the line being typed, and not smsh.
+func repl(sh *shell.Shell, c *console, sio *shell.IO) {
 	t := newTerminal(sio.In())
+	if c != nil {
+		c.repl = t
+	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT)
 	go func() {

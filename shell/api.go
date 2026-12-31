@@ -124,6 +124,35 @@ func (p *IO) Out() io.Writer { return rawWriter(p.out) }
 // Err returns the standard error stream.
 func (p *IO) Err() io.Writer { return rawWriter(p.err) }
 
+// A Terminal is the screen and the keyboard of the user, for commands such as
+// more that need more of them than an IO gives. The screen has to understand the
+// escape sequences ESC [ H (to the top left corner), ESC [ J (clear from the
+// cursor on), ESC [ K (clear the rest of the line), ESC [ 7 m (reverse video)
+// and ESC [ m (normal).
+//
+// Commands in the stages of a pipeline run at the same time, so the methods can
+// be called from several goroutines.
+type Terminal interface {
+	// Is reports whether stream is the terminal: as the Out of an IO, its
+	// screen, or as the In, its keyboard. Commands page only what goes to the
+	// screen.
+	Is(stream any) bool
+
+	// Size returns how many lines the screen has, and how many columns.
+	Size() (lines, columns int)
+
+	// Keys gives a command the keyboard, until it calls release. In between,
+	// a Read of keys returns what a key sends as soon as it is pressed, and
+	// the screen does not show it. The arrow keys and their like send the
+	// sequences of a VT100 or an xterm, each in one Read. An interrupt has to
+	// make Read fail. It is an error if another command has the keyboard.
+	Keys() (keys io.Reader, release func(), err error)
+}
+
+// SetTerminal gives the shell a terminal, or with nil takes it away. Without
+// one, as at first, more copies its input like cat.
+func (s *Shell) SetTerminal(t Terminal) { s.term = t }
+
 // SetArgs sets $0 and the positional parameters.
 func (s *Shell) SetArgs(name0 string, params ...string) {
 	s.name0 = name0
@@ -211,7 +240,7 @@ func (s *Shell) REPL(sio *IO) {
 			return
 		}
 		acc += line + "\n"
-		if _, perr := parseScript(acc); perr == ErrIncomplete && err == nil {
+		if _, perr := s.parse(acc); perr == ErrIncomplete && err == nil {
 			continue
 		}
 		src := acc
@@ -279,7 +308,7 @@ func (r *LineREPL) Prompt() string {
 // which the host should stop feeding and close the session.
 func (r *LineREPL) Feed(line string, sio *IO) (ran, exited bool) {
 	r.acc += line + "\n"
-	if _, perr := parseScript(r.acc); perr == ErrIncomplete {
+	if _, perr := r.sh.parse(r.acc); perr == ErrIncomplete {
 		return false, false
 	}
 	src := r.acc

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand"
 	"os"
 	"strconv"
@@ -27,30 +28,34 @@ type savedVar struct {
 type frame map[string]savedVar // saved outer values of function locals
 
 type Shell struct {
-	vars        map[string]string
-	exported    map[string]bool
-	funcs       map[string]*FuncDef
-	params      []string
-	name0       string
-	status      int
-	opts        Options
-	frames      []frame
-	traps       map[string]string
-	loopDepth   int
-	condDepth   int // >0: inside a condition context (errexit suppressed)
-	interactive bool
-	substStatus int // exit status of the last command substitution
-	curBase     *IO // IO of the currently executing simple command, pre-redirection
-	execSwap    bool
-	bgWG        *sync.WaitGroup
-	optIndex    int // getopts state
-	optSub      int
-	exited      bool            // an exit builtin terminated the shell
-	dir         string          // working directory of its own (SetDir), or ""
-	depth       int             // nesting of functions, eval, scripts and shells
-	base        context.Context // of the shell (SetContext), and so of its background jobs
-	ctx         context.Context // of the command being run
-	running     *running
+	vars     map[string]string
+	exported map[string]bool
+	funcs    map[string]*FuncDef
+	aliases  map[string]string
+	params   []string
+	name0    string
+	status   int
+	opts     Options
+	frames   []frame
+	traps    map[string]string
+	// aliasChanges counts the changes to aliases.
+	aliasChanges int
+	loopDepth    int
+	condDepth    int // >0: inside a condition context (errexit suppressed)
+	interactive  bool
+	substStatus  int // exit status of the last command substitution
+	curBase      *IO // IO of the currently executing simple command, pre-redirection
+	execSwap     bool
+	bgWG         *sync.WaitGroup
+	optIndex     int // getopts state
+	optSub       int
+	exited       bool            // an exit builtin terminated the shell
+	dir          string          // working directory of its own (SetDir), or ""
+	depth        int             // nesting of functions, eval, scripts and shells
+	base         context.Context // of the shell (SetContext), and so of its background jobs
+	ctx          context.Context // of the command being run
+	running      *running
+	term         Terminal // or nil
 }
 
 func New() *Shell {
@@ -58,6 +63,7 @@ func New() *Shell {
 		vars:     map[string]string{},
 		exported: map[string]bool{},
 		funcs:    map[string]*FuncDef{},
+		aliases:  map[string]string{},
 		traps:    map[string]string{},
 		name0:    "smsh",
 		bgWG:     &sync.WaitGroup{},
@@ -93,6 +99,7 @@ func (s *Shell) clone() *Shell {
 		vars:        make(map[string]string, len(s.vars)),
 		exported:    make(map[string]bool, len(s.exported)),
 		funcs:       make(map[string]*FuncDef, len(s.funcs)),
+		aliases:     maps.Clone(s.aliases),
 		params:      append([]string(nil), s.params...),
 		name0:       s.name0,
 		status:      s.status,
@@ -106,6 +113,7 @@ func (s *Shell) clone() *Shell {
 		base:        s.base,
 		ctx:         s.ctx,
 		running:     s.running,
+		term:        s.term,
 	}
 	for k, v := range s.vars {
 		n.vars[k] = v
@@ -206,7 +214,7 @@ func (s *Shell) specialVar(name string) (string, bool) {
 // stops it.
 func (s *Shell) Run(src string, sio *IO) (status int) {
 	defer s.begin(s.ctx)()
-	prog, err := parseScript(src)
+	prog, err := s.parse(src)
 	if err != nil {
 		if err == ErrIncomplete {
 			fmt.Fprintf(sio.err, "%s: syntax error: unexpected end of file\n", s.name0)
@@ -243,7 +251,7 @@ func (s *Shell) runExitTrap(sio *IO) {
 		return
 	}
 	delete(s.traps, "EXIT")
-	if prog, err := parseScript(cmd); err == nil {
+	if prog, err := s.parse(cmd); err == nil {
 		// Not under s.ctx: the trap cleans up after an interrupt too.
 		defer s.begin(s.base)()
 		ctx, cancel := context.WithCancel(s.ctx)

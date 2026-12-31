@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"sort"
@@ -638,7 +639,7 @@ func biEval(s *Shell, sio *IO, args []string) int {
 	if strings.TrimSpace(src) == "" {
 		return 0
 	}
-	prog, err := parseScript(src)
+	prog, err := s.parse(src)
 	if err != nil {
 		return errf(sio, "eval", "%v", err)
 	}
@@ -659,7 +660,7 @@ func biSource(s *Shell, sio *IO, args []string) int {
 	if err != nil {
 		return errf(sio, ".", "%v", asTyped(err, args[0]))
 	}
-	prog, perr := parseScript(data)
+	prog, perr := s.parse(data)
 	if perr != nil {
 		return errf(sio, ".", "%s: %v", args[0], perr)
 	}
@@ -681,7 +682,10 @@ func biSource(s *Shell, sio *IO, args []string) int {
 func biType(s *Shell, sio *IO, args []string) int {
 	status := 0
 	for _, name := range args {
+		value, alias := s.aliases[name]
 		switch {
+		case alias:
+			fmt.Fprintf(sio.out, "%s is an alias for %s\n", name, quoteVal(value))
 		case s.funcs[name] != nil:
 			fmt.Fprintf(sio.out, "%s is a function\n", name)
 		case builtinTab[name] != nil:
@@ -708,7 +712,7 @@ func biCommand(s *Shell, sio *IO, args []string) int {
 	if opts.Verbose {
 		status := 0
 		for _, name := range rest {
-			if where := s.which(name); where != "" {
+			if where := cmp.Or(s.aliasLine(name), s.which(name)); where != "" {
 				fmt.Fprintln(sio.out, where)
 			} else {
 				status = 1

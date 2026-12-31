@@ -15,6 +15,7 @@ the options that each one has.
    [`while` and `until`](#while-and-until),
    [`break` and `continue`](#break-and-continue)
 *  [Functions](#functions)
+*  [Aliases](#aliases)
 *  [Scripts as commands](#scripts-as-commands)
 *  [Quoting](#quoting)
 *  [Variables](#variables)
@@ -51,11 +52,12 @@ carry on. In a script, `^C` ends smsh.
 
 At the terminal, smsh first runs the commands in `.smshrc` in your home
 directory, if there is such a file. It is the place to set `PATH` and `PS1`
-and to define the functions you use often:
+and to define the functions and the [aliases](#aliases) you use often:
 
     PATH=$HOME/bin:$HOME/work/tools:.
     PS1='$ '
-    lsl() { ls -l "$@"; }
+    alias ll='ls -l'
+    lsl() { ls -l "$@" | more; }
 
 The file needs no `#!` line. An `exit` in it ends the file and not smsh.
 Scripts, `smsh -c` and a nested `sh` do not read it.
@@ -74,8 +76,8 @@ GoVi on the iPad uses smsh for everything that vi asks of a shell:
 `^C` stops a command here too, and the text a filter was working on stays as it
 was. In the `:shell` pane there is also a Stop button.
 
-GoVi reads [`.smshrc`](#the-startup-file) for each of them, so the `PATH` and
-the functions in it work in `:!` commands too. Only `:shell` shows what the file
+GoVi reads [`.smshrc`](#the-startup-file) for each of them, so the `PATH`,
+the functions and the aliases in it work in `:!` commands too. Only `:shell` shows what the file
 prints and the errors in it.
 
 Each `:!` command and filter has a shell of its own, so a variable set in one
@@ -380,6 +382,47 @@ prints
 A function with the name of a builtin command replaces it. `command name`
 runs the builtin. `unset -f name` removes a function.
 
+## Aliases
+
+    alias name='text' ...
+
+makes `name` short for the text. Where a command could start, smsh replaces the
+name by the text when it reads the line, so the text can be a command with
+options, several commands, or any other part of a line.
+
+```sh
+alias e='echo the word is' dirs='find . -type d | sort'
+mkdir -p a/b
+e hello
+dirs
+```
+
+prints
+
+```text
+the word is hello
+.
+./a
+./a/b
+```
+
+*  An alias works from the next line on, not in the rest of its own line. The
+   lines of a function or of an `if` count as one. A function keeps the aliases
+   of the time when it was defined.
+*  In its own text the name stands for itself, so `alias ls='ls -F'` works.
+*  `\ls` or `'ls'`, with any part of the name quoted, is the command and not the
+   alias.
+*  If the text ends with a blank, the word after it can be an alias too.
+*  An alias has no arguments of its own. For anything that needs `$1`, write a
+   [function](#functions).
+*  The name can have most signs in it, as in `alias ..='cd ..'`, but not `/`,
+   `=`, `$`, quotation marks and those that end a word. A word of the
+   language such as `if` cannot be an alias.
+
+`alias` alone lists them, and `unalias name` removes one. [Scripts run by their
+name](#scripts-as-commands) and a nested `sh` do not see your aliases, and can
+have their own. A file run with `.` sees them.
+
 ## Scripts as commands
 
 A shell script can be run by its name. When a command is neither a function
@@ -671,9 +714,10 @@ the file names.
 |---|---|
 | `:`, `true`, `false` | do nothing, and succeed (`false` fails) |
 | `. file [argument ...]`, `source` | run a script in this shell, so that what it sets stays set |
+| `alias [-p] [name[='text'] ...]` | [make a name short for a text](#aliases), or list those that are; `-p` prints them as commands |
 | `break`, `continue` | [leave a loop, or start its next round](#break-and-continue) |
 | `cd [directory]` | change the current directory; `cd` alone goes home, `cd -` goes back |
-| `command name` | run the builtin or the script even if a function has its name; `-v` prints the name, or the file of the script, if it exists |
+| `command name` | run the builtin or the script even if a function has its name; `-v` prints the name, or the file of the script, if it exists, and for an alias the command that defines it |
 | `echo [-n] [-e] ...` | print the arguments; `-n` without a new line, `-e` with escapes such as `\t` |
 | `eval ...` | run the arguments as a command line |
 | `exec` | [redirect the rest of the script](#redirection); it cannot run a program |
@@ -692,8 +736,9 @@ the file names.
 | `shift [n]` | drop the first `n` arguments |
 | `test`, `[` | [compare strings, numbers and files](#tests) |
 | `trap` | [run commands at the end](#shell-options-and-traps); alone, list the traps |
-| `type name` | say whether a name is a function, a builtin or a script |
+| `type name` | say whether a name is an alias, a function, a builtin or a script |
 | `umask [mode]` | show or set the permissions that new files do not get, in octal |
+| `unalias name ...`, `unalias -a` | remove aliases, or with `-a` all of them |
 | `unset [-v] [-f] name` | remove a variable or a function |
 | `wait` | wait for the commands started with `&` |
 
@@ -714,6 +759,7 @@ name is standard input.
 | `fold [-bs] [-w width]` | break lines longer than 80 columns, or `width`; `-s` after a blank where there is one, `-b` counting bytes |
 | `grep [-cFhHilnoqrRvw] [-A n] [-B n] [-C n] pattern [file ...]`, `grep -e pattern ... [file ...]` | [print the lines that match](#grep): `-c` count them, `-F` plain text and not a pattern, `-i` ignore case, `-l` only the names of the files, `-n` line numbers, `-o` only the parts that match, `-q` print nothing, `-r` search directories, `-v` the lines that do not match, `-w` match whole words |
 | `head [-n lines]` | print the first 10 lines, or as many as given |
+| `more` | show the text [a screen at a time](#more) |
 | `paste [-s] [-d list]` | join the lines of the files side by side with a tab, or in turn with the characters of the list, which can have `\n`, `\t`, `\\` and `\0` (nothing); `-s` puts the lines of each file in one. Each `-` takes the next line of standard input: `ls \| paste - - -` prints three columns |
 | `rev` | reverse the characters of each line |
 | `sed [-nE] script`, `sed [-nE] -e script ...` | [edit the lines by a script](#sed) and print them; `-n` prints only what the script does, and with `-E` (or `-r`) the patterns are extended ones |
@@ -760,7 +806,7 @@ write `a|b` and `(ab)+` without backslashes.
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
-| `which name ...` | print the names that are commands or functions, and the files of scripts |
+| `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
 
 ### find
@@ -896,6 +942,40 @@ greeting
 src/lib/greeting
 src/note
 ```
+
+### more
+
+`more` shows files, or what a pipe brings, a screen at a time. If all of it fits
+on the screen it just prints it. Otherwise it waits for a key after each screen:
+
+| Key | What it does |
+|---|---|
+| Space, `f`, Page Down | show the next screen |
+| `b`, Page Up | go back a screen |
+| `d`, `u` | half a screen down, or up |
+| Return, `j`, Down | show the next line |
+| `k`, Up | go back a line |
+| `g`, Home | go to the start |
+| `G`, End | go to the end |
+| `/pattern` | search forward; `?pattern` searches backward |
+| `n`, `N` | search again, or again in the other direction |
+| `h` | list the keys |
+| `q` | quit |
+
+`^F`, `^B`, `^D` and `^U` work as in vi. At the end of the text, which shows
+`(END)`, the keys that go forward quit.
+
+A pattern is one of [`grep`](#grep), and `more` shows all its matches in
+reverse video. `/` and Return, without a pattern, searches for the last one
+again. The line found moves to the top of the screen.
+
+Several files are shown as one text, with the name of each before it. Control
+characters look like `^[`, and bytes that are not UTF-8 like `<80>`. Of a very
+long text, `more` keeps the last 64 MB for going back.
+
+`more` needs a terminal. When its output goes to a file or a pipe, in a
+background command, or in an app that has no terminal for it, it copies its
+input as `cat` does.
 
 ### sed
 
@@ -1092,7 +1172,7 @@ These parts of ksh do not exist in smsh:
 | arrays, `x+=text` | none; `x=${x}text` |
 | `{a,b}`, `<( )`, `&>`, `\|&` | none |
 | `2 ** 3`, fractions | none |
-| `select`, `print`, `alias`, `time`, `jobs` | none; use `echo` or `printf` for `print` |
+| `select`, `print`, `time`, `jobs` | none; use `echo` or `printf` for `print` |
 | `;&` in `case` | none |
 | `set -o name` | only `errexit`, `noglob`, `nounset`, `pipefail` and `xtrace` |
 
@@ -1104,6 +1184,9 @@ These behave differently:
 
 *  `readonly` does not protect a variable.
 *  `typeset` ignores its options and works only in a function.
+*  smsh checks the whole of a script before it runs any of it. So one that
+   defines an alias for half a statement, such as `alias loop='for i in 1 2; do'`,
+   cannot use it where the script would not make sense without it.
 *  `echo` expands escapes such as `\t` only with `-e`.
 *  A [script run by its name](#scripts-as-commands) runs in the shell itself, so
    its variables stay set. ksh runs it in a process of its own.

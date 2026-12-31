@@ -153,7 +153,7 @@ func forShell(text string) bool {
 // script and not the shell, and the arguments, the options, the EXIT trap and
 // the state of getopts are put back when it is done.
 func (s *Shell) runScript(file, src string, args []string, sio *IO) error {
-	prog, err := parseScript(src)
+	prog, err := parseWith(src, nil, 0) // without the aliases of the user
 	if err != nil {
 		if err == ErrIncomplete {
 			err = errors.New("syntax error: unexpected end of file")
@@ -167,11 +167,13 @@ func (s *Shell) runScript(file, src string, args []string, sio *IO) error {
 	wasOptind := savedVar{optind, ok, s.exported["OPTIND"]}
 	defer func() {
 		s.name0, s.params, s.opts, s.traps = was.name0, was.params, was.opts, was.traps
+		s.aliases, s.aliasChanges = was.aliases, was.aliasChanges
 		s.frames, s.loopDepth, s.condDepth = was.frames, was.loopDepth, was.condDepth
 		s.interactive, s.optIndex, s.optSub = was.interactive, was.optIndex, was.optSub
 		s.restoreVar("OPTIND", wasOptind)
 	}()
 	s.name0, s.params, s.opts, s.traps = file, args, Options{}, map[string]string{}
+	s.aliases = map[string]string{}
 	s.frames, s.loopDepth, s.condDepth = nil, 0, 0
 	s.interactive, s.optIndex, s.optSub = false, 0, 0
 	s.unsetVar("OPTIND")

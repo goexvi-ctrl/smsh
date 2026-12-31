@@ -93,6 +93,7 @@ func biSh(s *Shell, sio *IO, args []string) int {
 	}
 	sub.dir, sub.depth = s.dir, s.depth
 	sub.base, sub.ctx, sub.running = s.base, s.ctx, s.running
+	sub.term = s.term
 	if wd, err := s.getwd(); err == nil {
 		sub.setVar("PWD", wd)
 		defer s.returnTo(wd)

@@ -25,7 +25,7 @@ func (s *Shell) RunStartup(sio *IO) (ok bool) {
 		if err != nil {
 			return err
 		}
-		prog, err := parseScript(src)
+		prog, err := s.parse(src)
 		if err == ErrIncomplete {
 			err = errors.New("syntax error: unexpected end of file")
 		}

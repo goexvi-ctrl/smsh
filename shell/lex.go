@@ -32,6 +32,7 @@ type lexer struct {
 	wantHd     bool       // next word token is a heredoc delimiter
 	hdStrip    bool
 	incomplete bool // hit EOF inside a construct (unclosed quote, heredoc, ...)
+	above      int  // lines before src
 }
 
 func newLexer(src string) *lexer { return &lexer{src: src} }
@@ -54,7 +55,7 @@ func isOpStart(c byte) bool {
 
 // line returns the 1-based line number of the current position.
 func (l *lexer) line() int {
-	return 1 + strings.Count(l.src[:l.pos], "\n")
+	return l.above + 1 + strings.Count(l.src[:l.pos], "\n")
 }
 
 func (l *lexer) next() token {

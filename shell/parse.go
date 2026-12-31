@@ -14,6 +14,11 @@ type parser struct {
 	l   *lexer
 	tok token
 	hd  *heredoc // heredoc attached to current token, if it is a heredoc delimiter
+
+	aliases  map[string]string
+	replaced int         // the number of aliases replaced so far
+	texts    []aliasText // what they were replaced by, as far as we are in it
+	eligible bool        // the current token follows such a text that ends with a blank
 }
 
 func newParser(src string) *parser {
@@ -30,6 +35,7 @@ func (p *parser) next() {
 	p.l.lastHd = nil
 	p.tok = p.l.next()
 	p.hd = p.l.lastHd
+	p.leaveAliases()
 }
 
 func (p *parser) isWord(s string) bool { return p.tok.kind == tWord && p.tok.val == s }
@@ -97,6 +103,11 @@ func (p *parser) parseList(stops map[string]bool) (*List, error) {
 	list := &List{}
 	p.skipNewlines()
 	for {
+		if p.expandAliases() && (p.isOp(";") || p.tok.kind == tNewline) {
+			p.next() // the alias was empty
+			p.skipNewlines()
+			continue
+		}
 		if p.tok.kind == tEOF {
 			break
 		}
@@ -115,6 +126,10 @@ func (p *parser) parseList(stops map[string]bool) (*List, error) {
 			p.next()
 		} else if p.isOp(";") {
 			p.next()
+		}
+		ao.rest = -1
+		if left := len(p.l.src) - p.l.pos; p.tok.kind == tNewline && !p.inAlias("", left) {
+			ao.rest = left
 		}
 		list.AndOrs = append(list.AndOrs, ao)
 		p.skipNewlines()
@@ -143,9 +158,11 @@ func (p *parser) parseAndOr() (*AndOr, error) {
 
 func (p *parser) parsePipeline() (*Pipeline, error) {
 	pl := &Pipeline{}
+	p.expandAliases()
 	for p.isWord("!") {
 		pl.Negate = !pl.Negate
 		p.next()
+		p.expandAliases()
 	}
 	for {
 		cmd, err := p.parseCommand()
@@ -164,6 +181,7 @@ func (p *parser) parsePipeline() (*Pipeline, error) {
 }
 
 func (p *parser) parseCommand() (Command, error) {
+	p.expandAliases()
 	if p.tok.kind == tWord {
 		switch p.tok.val {
 		case "if":
@@ -205,6 +223,9 @@ func (p *parser) parseSimple() (Command, error) {
 				return nil, err
 			}
 			cmd.Redirs = append(cmd.Redirs, r)
+			continue
+		}
+		if (!seenWord || p.eligible) && p.expandAliases() {
 			continue
 		}
 		if p.tok.kind != tWord {

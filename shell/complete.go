@@ -3,6 +3,7 @@ package shell
 import (
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -71,7 +72,15 @@ func (s *Shell) complete(src string, depth int) Completion {
 	case at.command == "" && !strings.Contains(w.text, "/"):
 		return s.commandNames(w.text).completion(w.text, w.quote)
 	}
-	switch at.command {
+	command := at.command
+	if words := strings.Fields(s.aliases[command]); len(words) > 0 {
+		command = words[0]
+	}
+	switch command {
+	case "alias", "unalias":
+		if !strings.Contains(raw, "=") {
+			return withPrefix(s.aliases, w.text).completion(w.text, w.quote)
+		}
 	case "cd", "rmdir":
 		return s.completeFile(w, true, false)
 	case "command", "xargs":
@@ -82,7 +91,7 @@ func (s *Shell) complete(src string, depth int) Completion {
 		return s.commandNames(w.text).completion(w.text, w.quote)
 	case "export", "local", "read", "readonly", "typeset", "unset":
 		if !strings.Contains(w.text, "=") {
-			return s.variables(w.text).completion(w.text, w.quote)
+			return withPrefix(s.vars, w.text).completion(w.text, w.quote)
 		}
 	}
 	return s.completeFile(w, false, false)
@@ -365,9 +374,10 @@ func quoteTyped(text string, quote byte) string {
 	return b.String()
 }
 
-func (s *Shell) variables(prefix string) choices {
+// withPrefix are the keys of m that start with prefix.
+func withPrefix[V any](m map[string]V, prefix string) choices {
 	c := choices{}
-	for name := range s.vars {
+	for name := range m {
 		if strings.HasPrefix(name, prefix) {
 			c[name] = ""
 		}
@@ -376,7 +386,7 @@ func (s *Shell) variables(prefix string) choices {
 }
 
 func (s *Shell) completeVariable(w typedWord) Completion {
-	found := s.variables(w.text)
+	found := withPrefix(s.vars, w.text)
 	done := found.completion(w.text, 0)
 	if len(found) != 1 {
 		return done
@@ -391,20 +401,12 @@ func (s *Shell) completeVariable(w typedWord) Completion {
 	return done
 }
 
-// commandNames are the functions, builtins and scripts whose names start with
-// prefix.
+// commandNames are the aliases, functions, builtins and scripts whose names
+// start with prefix.
 func (s *Shell) commandNames(prefix string) choices {
-	c := choices{}
-	for name := range s.funcs {
-		if strings.HasPrefix(name, prefix) {
-			c[name] = ""
-		}
-	}
-	for name := range builtinTab {
-		if strings.HasPrefix(name, prefix) {
-			c[name] = ""
-		}
-	}
+	c := withPrefix(s.aliases, prefix)
+	maps.Copy(c, withPrefix(s.funcs, prefix))
+	maps.Copy(c, withPrefix(builtinTab, prefix))
 	for _, dir := range s.scriptDirs() {
 		entries, _ := os.ReadDir(s.path(dir))
 		for _, e := range entries {
