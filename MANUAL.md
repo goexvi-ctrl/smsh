@@ -702,12 +702,12 @@ an error. Write `tr a-z A-Z`.
 |---|---|
 | `basename path [suffix]` | the last part of the path, without the suffix |
 | `chmod mode file ...` | set the permissions; the mode is octal, such as 644 |
-| `cp [-fr] file ... target` | copy; `-r` (or `-R`) for directories |
+| `cp [-fr] file ... target` | copy; `-r` (or `-R`) for directories, in which symbolic links are copied as links, and FIFOs and devices not at all |
 | `dirname path` | the path without its last part |
 | `ln [-fs] file name` | make a link; `-s` a symbolic one, `-f` replacing what is there |
 | `ls [-adl] [file ...]` | list, one name to a line: `-a` with names that start with a dot, `-d` a directory itself, `-l` with permissions, size and time |
 | `mkdir [-p] directory ...` | create directories; `-p` with those above, and without complaint if they exist |
-| `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking |
+| `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete |
 | `rm [-fr] file ...` | delete, without asking: `-r` (or `-R`) directories and all that is in them, `-f` no complaint about missing files |
 | `rmdir directory ...` | delete empty directories |
 | `touch [-c] file ...` | set the time to now, and create the file if it is missing unless `-c` is given |
