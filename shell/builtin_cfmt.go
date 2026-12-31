@@ -66,22 +66,24 @@ const (
 // text is indented, by a tab or by more than one space, is kept as it is, and
 // so are a directive (cfmtDirective) and a "#!" line at the start.
 //
-// If there is no room for the text, nothing is written. All state is in the
-// call, and only the comment is held in memory.
+// If there is no room for the text, or the comment cannot be read to its end,
+// nothing is written. All state is in the call, and only the comment is held
+// in memory.
 func cfmtFormat(w io.Writer, r io.Reader, target int, delim string) error {
 	delim = strings.TrimSpace(delim) // the blanks around it are not part of it
 	if strings.Contains(delim, "\n") {
 		return errors.New("the delimiter cannot contain a newline")
 	}
-	in := bufio.NewReader(&stickyReader{r: r})
+	sticky := &stickyReader{r: r}
+	in := bufio.NewReader(sticky)
 
-	// Errors are ignored until the Copy at the end, which gets them again.
+	// Errors are ignored until the comment is done: sticky keeps them.
 	start, _ := in.Peek(in.Size())
 	indent := cfmtIndent(string(start))
 	if delim == "" {
 		delim = cfmtDelim(string(start[len(indent):]))
 	}
-	c := &cfmtComment{prefix: indent + delim, target: target}
+	c := &cfmtComment{prefix: indent + delim, target: target, slashes: delim == "//"}
 	if delim == "#" && bytes.HasPrefix(start, []byte("#!")) {
 		// The line that names the interpreter of a script is no comment, but
 		// one can follow it.
@@ -105,6 +107,9 @@ func cfmtFormat(w io.Writer, r io.Reader, target int, delim string) error {
 		}
 	}
 	c.endParagraph()
+	if sticky.err != nil && sticky.err != io.EOF {
+		return sticky.err
+	}
 	if _, err := w.Write(c.out.Bytes()); err != nil {
 		return err
 	}
@@ -134,9 +139,10 @@ func cfmtDelim(text string) string {
 
 // cfmtComment is a comment being formatted.
 type cfmtComment struct {
-	prefix string // the indentation and the delimiter
-	target int    // as asked for
-	room   int    // what of it is left after prefix
+	prefix  string // the indentation and the delimiter
+	slashes bool   // the delimiter is "//", so there can be directives
+	target  int    // as asked for
+	room    int    // what of it is left after prefix
 
 	para strings.Builder // the text of the paragraph so far, in one line
 	out  bytes.Buffer
@@ -145,7 +151,7 @@ type cfmtComment struct {
 // add takes the next line, without its prefix and the blanks at its end.
 func (c *cfmtComment) add(text string) error {
 	filled := strings.TrimPrefix(text, " ")
-	directive := strings.HasSuffix(c.prefix, "//") && cfmtDirective.MatchString(text)
+	directive := c.slashes && cfmtDirective.MatchString(text)
 	if directive || filled == "" || filled[0] == ' ' || filled[0] == '\t' {
 		c.endParagraph()
 		if strings.HasPrefix(filled, "\t") {
@@ -202,8 +208,9 @@ func (c *cfmtComment) line(text string) {
 // cfmtDirective matches what follows the "//" of a comment that is meant for a
 // tool, and stops being one with a space there or other text around it. These
 // are the ones that gofmt knows, such as "//go:generate" and "//line x.go:1",
-// and golangci-lint's "//nolint". gofmt's "//export" is cfmtExport.
-var cfmtDirective = regexp.MustCompile(`^([a-z0-9]+:[a-z0-9]|line .*:[0-9]+$|extern |nolint( |$))`)
+// and golangci-lint's "//nolint". gofmt's "//export" is cfmtExport. The old
+// "// +build" is the one that may have a space.
+var cfmtDirective = regexp.MustCompile(`^([a-z0-9]+:[a-z0-9]|line .*:[0-9]+$|extern |nolint( |$)| ?\+build([ \t]|$))`)
 
 // stickyReader returns the first error of r, end of file included, for every
 // Read after it. bufio.Reader forgets one once it has returned it, and would

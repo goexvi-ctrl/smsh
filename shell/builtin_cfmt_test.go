@@ -93,6 +93,10 @@ func TestCfmtFormat(t *testing.T) {
 		{"", "// a\n// go:b\n//Note: c\n", "// a go:b Note:\n// c\n"},
 		{"", "//see\n//http://x\n//line up\n", "// see http://x\n// line up\n"},
 		{"#", "# a\n#b:c\n", "# a b:c\n"},
+		{"///", "/// a\n///b:c\n", "/// a b:c\n"},
+		{"", "// +build linux darwin\n// +build amd64\n//+build !x\n", "// +build linux darwin\n// +build amd64\n//+build !x\n"},
+		{"", "// a\n// +builds\n", "// a +builds\n"},
+		{"", "# a\n# b\n#export C=1\n#D=2\n", "# a b\n#export C=1\n#D=2\n"},
 
 		{"", "#!/usr/bin/env a long line \n# a\n# b\nx\n", "#!/usr/bin/env a long line \n# a b\nx\n"},
 		{"", "#!/bin/sh\n\n# a\n# b\n", "#!/bin/sh\n\n# a\n# b\n"},
@@ -172,8 +176,9 @@ func TestCfmtStreams(t *testing.T) {
 	bad := errors.New("bad disk")
 	for _, text := range []string{"", "// a\n", "// a", "code\n"} {
 		in := io.MultiReader(strings.NewReader(text), iotest.ErrReader(bad))
-		if err := cfmtFormat(io.Discard, in, 80, ""); err != bad {
-			t.Errorf("reading fails after %q: got %v", text, err)
+		var out bytes.Buffer
+		if err := cfmtFormat(&out, in, 80, ""); err != bad || out.Len() > 0 {
+			t.Errorf("reading fails after %q: got %q, %v", text, out.String(), err)
 		}
 	}
 	if got, status := runIn(t, "cfmt | head -n 1", "// a\n"+strings.Repeat("code\n", 100000)); got != "// a\n" || status != 0 {
