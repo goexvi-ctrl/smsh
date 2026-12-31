@@ -99,5 +99,8 @@ func repl(sh *shell.Shell, sio *shell.IO) {
 			t.interrupt()
 		}
 	}()
-	sh.REPL(shell.NewIO(t, sio.Out(), sio.Err()))
+	sio = shell.NewIO(t, sio.Out(), sio.Err())
+	sh.SetInteractive(true)
+	sh.RunStartup(sio)
+	sh.REPL(sio)
 }

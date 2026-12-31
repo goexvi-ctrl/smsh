@@ -47,6 +47,19 @@ prompts are the variables `PS1` and `PS2`, printed as they are. End with
 you get a new prompt. `$?` is then 130. Commands running in the background
 carry on. In a script, `^C` ends smsh.
 
+### The startup file
+
+At the terminal, smsh first runs the commands in `.smshrc` in your home
+directory, if there is such a file. It is the place to set `PATH` and `PS1`
+and to define the functions you use often:
+
+    PATH=$HOME/bin:$HOME/work/tools:.
+    PS1='$ '
+    lsl() { ls -l "$@"; }
+
+The file needs no `#!` line. An `exit` in it ends the file and not smsh.
+Scripts, `smsh -c` and a nested `sh` do not read it.
+
 ### In GoVi
 
 GoVi on the iPad uses smsh for everything that vi asks of a shell:
@@ -60,6 +73,10 @@ GoVi on the iPad uses smsh for everything that vi asks of a shell:
 
 `^C` stops a command here too, and the text a filter was working on stays as it
 was. In the `:shell` pane there is also a Stop button.
+
+GoVi reads [`.smshrc`](#the-startup-file) for each of them, so the `PATH` and
+the functions in it work in `:!` commands too. Only `:shell` shows what the file
+prints and the errors in it.
 
 Each `:!` command and filter has a shell of its own, so a variable set in one
 is gone in the next. In `:shell`, variables, functions and the directory last

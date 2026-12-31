@@ -65,6 +65,7 @@ Main entry points:
     sh.SetArgs / sh.Args              $0 and the positional parameters
     sh.Var / SetVar / Export / Unset  shell variables
     sh.Status / sh.Exited             result of the last run
+    sh.RunStartup(io)                 run $HOME/.smshrc, before the first command
     sh.RunExitTrap(io)                run the EXIT trap when finishing
     sh.SetDir / Dir / Path            a working directory of the shell's own
     sh.SetContext / Context           what ends the shell and all it runs
@@ -121,6 +122,7 @@ all of it, with examples, and lists the differences from ksh.
     main.go                entry point, -c / script / interactive REPL
     terminal.go            ^C at the terminal
     shell/api.go           the exported API (New, IO, Run, REPL, ...)
+    shell/startup.go       $HOME/.smshrc
     shell/script.go        scripts found along $PATH
     shell/context.go       working directory, context and interrupt
     shell/lex.go           tokenizer (quotes, operators, heredocs)
