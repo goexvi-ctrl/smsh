@@ -40,13 +40,15 @@ Run `help` inside the shell for the full list of builtins.
 
 ## Using it as a library
 
-Because it never execs, the shell is safe to embed: scripts can only reach
-the builtins you allow and the files the process can already touch.
+    go get github.com/goexvi-ctrl/smsh@latest
+
+A program with the shell in it needs no other programs, and the scripts in it
+start none.  They can use the builtin commands, and the files that the process
+can.
 
     import "github.com/goexvi-ctrl/smsh/shell"
 
     sh := shell.New()
-    sh.SetOptions(shell.Options{Errexit: true})
     sh.SetArgs("job", "arg1", "arg2")
 
     var out strings.Builder
@@ -62,7 +64,7 @@ Main entry points:
     sh.REPL(io)                       interactive loop with $PS1/$PS2
     sh.LineREPL()                     the same, fed one line at a time
     sh.Complete(line)                 what a tab at the end of line can add
-    sh.SetOptions / sh.Options        the -e -x -u -f flags
+    sh.SetOptions / sh.Options        the -e -x -u -f flags and pipefail
     sh.SetArgs / sh.Args              $0 and the positional parameters
     sh.Var / SetVar / Export / Unset  shell variables
     sh.Status / sh.Exited             result of the last run
@@ -73,8 +75,258 @@ Main entry points:
     sh.Interrupt()                    stop the running command, as ^C does
     sh.SetTerminal(t)                 a screen and a keyboard for more
 
-You can add commands of your own, which then behave like any other builtin
-(redirectable, pipeable):
+The rest of this section is for an app, such as an editor or a terminal, that
+gives its users a shell.
+
+### Setting up a shell
+
+After `shell.New()`, and before the first command:
+
+1. **`HOME` and `PATH`.** A new shell has the variables of the process.  In an
+   app those are often not what the user would expect: set `HOME` to the directory
+   that they think of as theirs, and always set `PATH` with it.  If the process has
+   no `PATH`, the shell makes one from the old `HOME`, and it does not follow.
+   `PATH` is only for finding [shell
+   scripts](MANUAL.md#scripts-as-commands), so `$HOME/bin` is enough.  With `.` in
+   it, a mistyped command can run a script in whatever directory the user is in.
+
+       sh.Export("HOME", home)
+       sh.Export("PATH", home+"/bin")
+
+2. **`SetDir`,** with the directory to start in.  It gives the shell a working
+   directory of its own.  Without it `cd` changes that of the whole process.
+
+3. **`SetContext`,** with a context to cancel when the shell's window closes.
+   That ends everything, background jobs too, and not even an EXIT trap runs
+   after it.
+
+4. **`SetTerminal`,** if there is a screen that can [show text by
+   pages](#paging).
+
+5. **`RunStartup`,** which runs `~/.smshrc`.  Without it the user's `PATH`,
+   aliases and functions are missing.
+
+### Running commands
+
+For a single command line, or to pass text through one, as `:!` and `!` do in
+vi, set up a new shell each time:
+
+    sh.RunStartup(shell.NewIO(nil, nil, nil)) // what it prints is not the result
+    var out, errs strings.Builder
+    status := sh.Run("sort -u", shell.NewIO(strings.NewReader(text), &out, &errs))
+    sh.RunExitTrap(shell.NewIO(nil, &out, &errs))
+
+Replace the text only if `status` is 0, or ask: after an interrupt, for which it
+is 130, `out` has only a part.
+
+For a prompt, keep one shell and give each line to the `Feed` of its
+`LineREPL`.  `Prompt` returns `$PS1`, or `$PS2` in the middle of an `if` or a
+quotation.  When `Feed` says that the shell has exited, call `RunExitTrap` and
+close the window.  If you have a stream of input and not lines, use `REPL`.
+
+`Feed` and `REPL` print a message if a builtin panics.  `Run` does not catch it.
+
+### Streams
+
+* The writers must be safe for concurrent use.  The parts of a pipe and
+  background jobs all run at once, and a job can write after `Feed` or `Run` has
+  returned.
+* A write can end in the middle of a line, and in the middle of a UTF-8
+  character.  Keep what is incomplete for the next one.
+* Lines end with `\n`.  A terminal emulator needs `\r\n`, which the terminal
+  driver would make of it elsewhere.  Nor is there an echo of what the user types.
+* If the input is nil, a command that reads it, such as `cat` or `read`, finds it
+  at its end.  For an input that the user types, write a `Read` that waits for a
+  line, and for `sh.Context().Done()`, as `keyReader` does below.
+
+### Goroutines and stopping
+
+Run commands in a goroutine and not in the thread of the user interface: `Feed`
+and `Run` return when the command has ended.  All use of a shell has to be from
+one goroutine at a time, except for `Interrupt`, which is for a Stop button or
+`^C` and can be called from any.
+
+`Interrupt` reports whether there was a command to stop.  If you have only just
+started the goroutine, there may not be one yet.  A command stops where it next
+reads, writes or starts another, so a `Read` of yours that waits must return at
+an interrupt.  It returns `shell.ErrInterrupted`, which `REPL` takes for a `^C` at
+the prompt.  The status is then 130.  EXIT traps run after an interrupt, and
+another one stops them.  Background jobs go on until the context is cancelled.
+Between commands, `Reset` drops the lines of an unfinished one.
+
+### Paging
+
+`more` stops after each screen only if the shell has a `shell.Terminal`, which
+tells it the size of the screen and gives it the keys as they are pressed, even
+at the end of a pipe.  **Without one it prints everything at once, like `cat`.**
+If your output goes to a view that the user can scroll, you may want just that.
+
+A `Terminal` has three methods:
+
+* `Is(stream)` reports whether a stream is this terminal.  It gets the very
+  writer that you gave to `NewIO`, or another one if the output is redirected.
+  Compare them; the writer should be a pointer.
+* `Size()` returns the lines and columns that fit in the window now.  `more` asks
+  after each key, and so notices a new size with the next one.
+* `Keys()` gives a command the keyboard until it calls `release`.  Send it each
+  key at once, do not show it, and leave the input line alone.  Return is `\r` or
+  `\n`, Backspace is `\x7f`, and the arrow and Page keys are `\x1b[A` (up),
+  `\x1b[B` (down), `\x1b[5~` and `\x1b[6~` (Page Up and Down), each in one `Read`.
+
+The screen has to know these, besides `\n`:
+
+| Sequence | Meaning |
+|---|---|
+| `\r` | go to the start of the line |
+| `\x1b[H` | go to the top left corner of the window, not of what has scrolled out |
+| `\x1b[J` | clear from there to the end |
+| `\x1b[K` | clear the rest of the line |
+| `\x1b[7m`, `\x1b[m` | reverse video, and back to normal |
+
+A terminal emulator does.  For a view that can only add text at its end, leave
+out `SetTerminal`.
+
+### An example
+
+This is a window with a prompt, in which `more` works and a command can be
+stopped.  The user interface has to draw what `screen` gets, and call the four
+methods named at the top:
+
+    // A pane is one shell with a screen and a keyboard. The user interface calls
+    // Line, Key, Stop and Close.
+    type pane struct {
+        screen io.Writer // draws text; called from several goroutines
+        rows   func() (lines, columns int)
+
+        sh    *shell.Shell
+        repl  *shell.LineREPL
+        end   context.CancelFunc
+        lines chan string   // typed at the prompt
+        drop  chan struct{} // the lines of an unfinished command
+
+        mu   sync.Mutex
+        keys chan []byte // while a command has the keyboard, or nil
+    }
+
+    func newPane(home string, screen io.Writer, rows func() (int, int)) (*pane, error) {
+        p := &pane{screen: screen, rows: rows, sh: shell.New(),
+            lines: make(chan string, 16), drop: make(chan struct{}, 1)}
+        p.sh.Export("HOME", home)
+        p.sh.Export("PATH", home+"/bin")
+        if err := p.sh.SetDir(home); err != nil {
+            return nil, err
+        }
+        ctx, end := context.WithCancel(context.Background())
+        p.end = end
+        p.sh.SetContext(ctx)
+        p.sh.SetTerminal(p)
+        p.repl = p.sh.LineREPL()
+        go p.run(ctx)
+        return p, nil
+    }
+
+    // run has the shell to itself: nothing else calls its methods but Interrupt.
+    func (p *pane) run(ctx context.Context) {
+        sio := shell.NewIO(nil, p, p)
+        p.sh.RunStartup(sio)
+        for {
+            io.WriteString(p, p.repl.Prompt())
+            select {
+            case line := <-p.lines:
+                if _, exited := p.repl.Feed(line, sio); exited {
+                    p.sh.RunExitTrap(sio)
+                    return
+                }
+            case <-p.drop:
+                p.repl.Reset()
+            case <-ctx.Done():
+                return
+            }
+        }
+    }
+
+    func (p *pane) Line(line string) { p.lines <- line }
+
+    func (p *pane) Stop() {
+        if !p.sh.Interrupt() {
+            select {
+            case p.drop <- struct{}{}:
+            default:
+            }
+        }
+    }
+
+    func (p *pane) Close() { p.end() }
+
+    // Key passes on a key, and reports false if no command wants it. Then it is for
+    // the input line.
+    func (p *pane) Key(key []byte) bool {
+        p.mu.Lock()
+        defer p.mu.Unlock()
+        if p.keys == nil {
+            return false
+        }
+        select {
+        case p.keys <- key:
+        default: // typed far ahead
+        }
+        return true
+    }
+
+    func (p *pane) Write(text []byte) (int, error) { return p.screen.Write(text) }
+
+    // These three make the pane a shell.Terminal.
+
+    func (p *pane) Is(stream any) bool { return stream == any(p) }
+
+    func (p *pane) Size() (lines, columns int) { return p.rows() }
+
+    func (p *pane) Keys() (io.Reader, func(), error) {
+        p.mu.Lock()
+        defer p.mu.Unlock()
+        if p.keys != nil {
+            return nil, nil, errors.New("the keyboard is in use")
+        }
+        p.keys = make(chan []byte, 64)
+        return keyReader{p.keys, p.sh.Context()}, func() {
+            p.mu.Lock()
+            defer p.mu.Unlock()
+            p.keys = nil
+        }, nil
+    }
+
+    type keyReader struct {
+        keys chan []byte
+        ctx  context.Context // done at an interrupt
+    }
+
+    func (r keyReader) Read(b []byte) (int, error) {
+        select {
+        case key := <-r.keys:
+            return copy(b, key), nil
+        case <-r.ctx.Done():
+            return 0, shell.ErrInterrupted
+        }
+    }
+
+For a terminal of the system instead of a window, see `terminal.go`, which is
+that of the `smsh` command.
+
+### Completion
+
+If you have an input line of your own, call `Complete` for the Tab key with the
+line up to the cursor.  Use that of the `LineREPL`, which knows the lines before.
+Put `Insert` in at the cursor, and if that is empty show `Names`:
+
+    c := repl.Complete("cat My")      // c.Insert is "\ Documents/"
+
+It completes commands, files and variables and runs nothing.  Like the other
+methods it must not be called while a command runs.
+
+### Commands of your own
+
+You can add commands, such as one that opens a file in your app.  They behave
+like any other builtin and can be redirected and piped:
 
     shell.RegisterBuiltin("greet", "say hello",
         func(s *shell.Shell, sio *shell.IO, args []string) int {
@@ -82,37 +334,45 @@ You can add commands of your own, which then behave like any other builtin
             return 0
         })
 
-A `*Shell` carries mutable state and is not safe for concurrent use, except
-that `Interrupt` may be called from any goroutine.  The builtin table is
-package-global, so register before starting a shell.
+* Register them before you start a shell: the table is that of all shells in the
+  process.  A command with the name of a builtin replaces it, which is also the
+  way to take one away.
+* Open `s.Path(name)` and not `name`, which would be relative to the directory
+  of the process.
+* A command that waits for something other than its streams has to watch
+  `s.Context()`, or `Interrupt` cannot stop it.  That context is also done once the
+  command has written to a pipe whose reader is gone, which ends its part of the
+  pipe as `SIGPIPE` would.
+* It does not run in the thread of the user interface.
 
-Several shells can run in one process.  `SetDir` gives each a working
-directory of its own; without it a shell uses the process's, and `cd` changes
-that for everybody.  A builtin of yours that opens files should open
-`s.Path(name)`, and one that waits for something other than its streams should
-watch `s.Context()`, or `Interrupt` cannot stop it.  That context is also done
-once the command has written to a pipe whose reader is gone, which ends its
-stage of the pipeline as `SIGPIPE` would.
+### Several shells
 
-A command stops at an interrupt where it next reads, writes or starts another
-command.  If your reader waits for a user, make its `Read` fail at an
-interrupt; `REPL` takes `shell.ErrInterrupted` from it as a `^C` at the prompt.
-`terminal.go` does this for the smsh command.  EXIT traps run after an
-interrupt, and another one stops them.
+A process can have any number of shells, each in a goroutine of its own and with
+`SetDir`.  They share the table of builtins and the `umask`.
 
-`Complete` is for a host with an input line of its own.  Give it the line up to
-the cursor, or for a `LineREPL` call that one's `Complete`, which knows the
-lines before.  Put `Insert` in at the cursor, and if that is empty show `Names`:
+### On iOS and iPadOS
 
-    c := repl.Complete("cat My")      // c.Insert is "\ Documents/"
+* The package builds with `GOOS=ios` and has no C code of its own.  `gomobile bind` and cgo
+  can export only simple types, so write a small Go package around the shell, like
+  the pane above, that takes and returns strings and bytes.
+* `HOME` is the container of the app, whose top level the user does not see.  The
+  `Documents` directory is the better one, and with it the Files app can show and
+  edit `.smshrc` and `bin`, if the app shares its documents.
+* The shell can open what the app can.  For a directory that the user has chosen
+  outside the container, the app has to have called
+  `startAccessingSecurityScopedResource`, and must not end that while the shell
+  can still use it.
+* The shell uses `stat`, which is on Apple's list of APIs that need a reason.  The
+  app has to declare the category for file timestamps in its privacy manifest,
+  `PrivacyInfo.xcprivacy`.
+* It neither starts programs nor loads code or uses the network, except for what
+  your own commands do.
 
-It completes commands, files and variables, runs nothing, and like the other
-methods must not be called while a command runs.
+### Updating
 
-`more` needs a `shell.Terminal`: the size of the screen, and the keys as they are
-pressed even if its input is a pipe.  Give one to `SetTerminal`.  Without it
-`more` copies its input like `cat`, which is what you want where the output goes
-to a view that scrolls.  `terminal.go` has the one of the smsh command.
+The version is below 1.0, so read the [release
+notes](https://github.com/goexvi-ctrl/smsh/releases) when you update: each says
+what has changed for programs that embed the shell, and what scripts may notice.
 
 ## What it supports
 
