@@ -183,7 +183,7 @@ func (e *expander) finish() []string {
 	var out []string
 	for _, f := range e.fields {
 		if e.mode == modeFields && !e.s.opts.noglob && hasGlobChar(f.pat) {
-			if ms := globPattern(f.pat); len(ms) > 0 {
+			if ms := e.s.globPattern(f.pat); len(ms) > 0 {
 				out = append(out, ms...)
 				continue
 			}
@@ -609,9 +609,9 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 		out := make([]string, len(vals))
 		for k, v := range vals {
 			if op[0] == '#' {
-				out[k] = stripPrefix(v, pat, len(op) == 2)
+				out[k] = e.s.stripPrefix(v, pat, len(op) == 2)
 			} else {
-				out[k] = stripSuffix(v, pat, len(op) == 2)
+				out[k] = e.s.stripSuffix(v, pat, len(op) == 2)
 			}
 		}
 		return out, star, multi, nil
@@ -619,17 +619,17 @@ func (e *expander) expandParam(content string, inDQ bool) (vals []string, star, 
 	return nil, false, false, fmt.Errorf("bad substitution: ${%s}", content)
 }
 
-func stripPrefix(val, pat string, longest bool) string {
-	rs := []rune(val)
+func (s *Shell) stripPrefix(val, pat string, longest bool) string {
+	rs, p := []rune(val), []rune(pat)
 	if longest {
-		for i := len(rs); i >= 0; i-- {
-			if matchPat(pat, string(rs[:i])) {
+		for i := len(rs); i >= 0 && s.ctx.Err() == nil; i-- {
+			if matchRunes(p, rs[:i]) {
 				return string(rs[i:])
 			}
 		}
 	} else {
-		for i := 0; i <= len(rs); i++ {
-			if matchPat(pat, string(rs[:i])) {
+		for i := 0; i <= len(rs) && s.ctx.Err() == nil; i++ {
+			if matchRunes(p, rs[:i]) {
 				return string(rs[i:])
 			}
 		}
@@ -637,17 +637,17 @@ func stripPrefix(val, pat string, longest bool) string {
 	return val
 }
 
-func stripSuffix(val, pat string, longest bool) string {
-	rs := []rune(val)
+func (s *Shell) stripSuffix(val, pat string, longest bool) string {
+	rs, p := []rune(val), []rune(pat)
 	if longest {
-		for i := 0; i <= len(rs); i++ {
-			if matchPat(pat, string(rs[i:])) {
+		for i := 0; i <= len(rs) && s.ctx.Err() == nil; i++ {
+			if matchRunes(p, rs[i:]) {
 				return string(rs[:i])
 			}
 		}
 	} else {
-		for i := len(rs); i >= 0; i-- {
-			if matchPat(pat, string(rs[i:])) {
+		for i := len(rs); i >= 0 && s.ctx.Err() == nil; i-- {
+			if matchRunes(p, rs[i:]) {
 				return string(rs[:i])
 			}
 		}

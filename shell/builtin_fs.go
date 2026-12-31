@@ -1,8 +1,10 @@
 package shell
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,11 +27,6 @@ func init() {
 	reg("touch", "create files / update timestamps", biTouch)
 	reg("ln", "create links", biLn)
 	reg("chmod", "change file modes (octal)", biChmod)
-}
-
-func readFileString(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	return string(b), err
 }
 
 func biCd(s *Shell, sio *IO, args []string) int {
@@ -58,11 +55,11 @@ func biCd(s *Shell, sio *IO, args []string) int {
 	default:
 		dir = rest[0]
 	}
-	old, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
+	old, _ := s.getwd()
+	if err := s.chdir(dir); err != nil {
 		return errf(sio, "cd", "%s: %v", dir, pathErr(err))
 	}
-	now, _ := os.Getwd()
+	now, _ := s.getwd()
 	s.setVar("OLDPWD", old)
 	s.setVar("PWD", now)
 	if printIt {
@@ -82,7 +79,7 @@ func pathErr(err error) string {
 }
 
 func biPwd(s *Shell, sio *IO, args []string) int {
-	wd, err := os.Getwd()
+	wd, err := s.getwd()
 	if err != nil {
 		return errf(sio, "pwd", "%v", err)
 	}
@@ -110,7 +107,7 @@ func biLs(s *Shell, sio *IO, args []string) int {
 			fmt.Fprintln(sio.out, name)
 			return
 		}
-		fi, err := os.Lstat(path)
+		fi, err := os.Lstat(s.path(path))
 		if err != nil {
 			status = errf(sio, "ls", "%s: %v", path, pathErr(err))
 			return
@@ -120,7 +117,7 @@ func biLs(s *Shell, sio *IO, args []string) int {
 	}
 	multi := len(rest) > 1
 	for ai, p := range rest {
-		fi, err := os.Stat(p)
+		fi, err := os.Stat(s.path(p))
 		if err != nil {
 			status = errf(sio, "ls", "%s: %v", p, pathErr(err))
 			continue
@@ -129,7 +126,7 @@ func biLs(s *Shell, sio *IO, args []string) int {
 			printEntry(p, p)
 			continue
 		}
-		ents, err := os.ReadDir(p)
+		ents, err := os.ReadDir(s.path(p))
 		if err != nil {
 			status = errf(sio, "ls", "%s: %v", p, pathErr(err))
 			continue
@@ -194,7 +191,7 @@ func biCat(s *Shell, sio *IO, args []string) int {
 			emit(sio.in)
 			continue
 		}
-		f, err := os.Open(p)
+		f, err := s.open(p)
 		if err != nil {
 			status = errf(sio, "cat", "%s: %v", p, pathErr(err))
 			continue
@@ -222,7 +219,7 @@ func biCp(s *Shell, sio *IO, args []string) int {
 	}
 	dest := rest[len(rest)-1]
 	srcs := rest[:len(rest)-1]
-	destInfo, derr := os.Stat(dest)
+	destInfo, derr := os.Stat(s.path(dest))
 	destIsDir := derr == nil && destInfo.IsDir()
 	if len(srcs) > 1 && !destIsDir {
 		return errf(sio, "cp", "%s: not a directory", dest)
@@ -233,15 +230,18 @@ func biCp(s *Shell, sio *IO, args []string) int {
 		if destIsDir {
 			target = filepath.Join(dest, filepath.Base(src))
 		}
-		if err := copyPath(src, target, recursive); err != nil {
+		if err := s.copyPath(src, target, recursive); err != nil {
 			status = errf(sio, "cp", "%v", err)
 		}
 	}
 	return status
 }
 
-func copyPath(src, dst string, recursive bool) error {
-	fi, err := os.Stat(src)
+func (s *Shell) copyPath(src, dst string, recursive bool) error {
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	fi, err := os.Stat(s.path(src))
 	if err != nil {
 		return fmt.Errorf("%s: %s", src, pathErr(err))
 	}
@@ -249,31 +249,31 @@ func copyPath(src, dst string, recursive bool) error {
 		if !recursive {
 			return fmt.Errorf("%s: is a directory (use -r)", src)
 		}
-		if err := os.MkdirAll(dst, fi.Mode().Perm()); err != nil {
+		if err := os.MkdirAll(s.path(dst), fi.Mode().Perm()); err != nil {
 			return err
 		}
-		ents, err := os.ReadDir(src)
+		ents, err := os.ReadDir(s.path(src))
 		if err != nil {
 			return err
 		}
 		for _, e := range ents {
-			if err := copyPath(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), true); err != nil {
+			if err := s.copyPath(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), true); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	in, err := os.Open(src)
+	in, err := os.Open(s.path(src))
 	if err != nil {
 		return fmt.Errorf("%s: %s", src, pathErr(err))
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm())
+	out, err := os.OpenFile(s.path(dst), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm())
 	if err != nil {
 		return fmt.Errorf("%s: %s", dst, pathErr(err))
 	}
 	defer out.Close()
-	_, err = io.Copy(out, in)
+	_, err = io.Copy(out, ctxReader{s.ctx, in})
 	return err
 }
 
@@ -291,7 +291,7 @@ func biMv(s *Shell, sio *IO, args []string) int {
 	}
 	dest := rest[len(rest)-1]
 	srcs := rest[:len(rest)-1]
-	destInfo, derr := os.Stat(dest)
+	destInfo, derr := os.Stat(s.path(dest))
 	destIsDir := derr == nil && destInfo.IsDir()
 	if len(srcs) > 1 && !destIsDir {
 		return errf(sio, "mv", "%s: not a directory", dest)
@@ -302,7 +302,7 @@ func biMv(s *Shell, sio *IO, args []string) int {
 		if destIsDir {
 			target = filepath.Join(dest, filepath.Base(src))
 		}
-		if err := os.Rename(src, target); err != nil {
+		if err := os.Rename(s.path(src), s.path(target)); err != nil {
 			status = errf(sio, "mv", "%s: %v", src, pathErr(err))
 		}
 	}
@@ -326,7 +326,10 @@ func biRm(s *Shell, sio *IO, args []string) int {
 	}
 	status := 0
 	for _, p := range rest {
-		fi, err := os.Lstat(p)
+		if s.ctx.Err() != nil {
+			return statusInterrupted
+		}
+		fi, err := os.Lstat(s.path(p))
 		if err != nil {
 			if !opts.Force {
 				status = errf(sio, "rm", "%s: %v", p, pathErr(err))
@@ -338,15 +341,68 @@ func biRm(s *Shell, sio *IO, args []string) int {
 				status = errf(sio, "rm", "%s: is a directory", p)
 				continue
 			}
-			err = os.RemoveAll(p)
+			err = s.removeAll(s.path(p))
 		} else {
-			err = os.Remove(p)
+			err = os.Remove(s.path(p))
 		}
 		if err != nil && !opts.Force {
 			status = errf(sio, "rm", "%s: %v", p, pathErr(err))
 		}
 	}
 	return status
+}
+
+// removeAll is os.RemoveAll, except that an interrupt stops it.
+func (s *Shell) removeAll(path string) error {
+	// Not filepath.Split, which makes "." of "link/..".
+	path = strings.TrimRight(path, "/")
+	dir, name := ".", path
+	if i := strings.LastIndexByte(path, '/'); i >= 0 {
+		dir, name = path[:i+1], path[i+1:]
+	}
+	if name == "" || name == "." || name == ".." {
+		return &os.PathError{Op: "remove", Path: path, Err: syscall.EINVAL}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return s.removeTree(root, name)
+}
+
+// removeTree removes name, and all below it, from dir. The names are looked up
+// in the open directory, so that a directory swapped for a symbolic link in
+// the meantime does not lead out of it.
+func (s *Shell) removeTree(dir *os.Root, name string) error {
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	err := dir.Remove(name)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if fi, serr := dir.Lstat(name); serr != nil || !fi.IsDir() {
+		return err
+	}
+	sub, err := dir.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	defer sub.Close()
+	ents, first := fs.ReadDir(sub.FS(), ".")
+	for _, e := range ents {
+		if err := s.removeTree(sub, e.Name()); err != nil && (first == nil || interrupted(err)) {
+			first = err
+		}
+		if interrupted(first) {
+			return first
+		}
+	}
+	if err := dir.Remove(name); err == nil || first == nil {
+		return err
+	}
+	return first
 }
 
 func biMkdir(s *Shell, sio *IO, args []string) int {
@@ -365,9 +421,9 @@ func biMkdir(s *Shell, sio *IO, args []string) int {
 	for _, p := range rest {
 		var err error
 		if opts.Parents {
-			err = os.MkdirAll(p, 0777)
+			err = os.MkdirAll(s.path(p), 0777)
 		} else {
-			err = os.Mkdir(p, 0777)
+			err = os.Mkdir(s.path(p), 0777)
 		}
 		if err != nil {
 			status = errf(sio, "mkdir", "%s: %v", p, pathErr(err))
@@ -382,12 +438,12 @@ func biRmdir(s *Shell, sio *IO, args []string) int {
 	}
 	status := 0
 	for _, p := range args {
-		fi, err := os.Lstat(p)
+		fi, err := os.Lstat(s.path(p))
 		if err == nil && !fi.IsDir() {
 			status = errf(sio, "rmdir", "%s: not a directory", p)
 			continue
 		}
-		if err := os.Remove(p); err != nil {
+		if err := os.Remove(s.path(p)); err != nil {
 			status = errf(sio, "rmdir", "%s: %v", p, pathErr(err))
 		}
 	}
@@ -408,11 +464,11 @@ func biTouch(s *Shell, sio *IO, args []string) int {
 	}
 	status := 0
 	for _, p := range rest {
-		if _, err := os.Stat(p); err != nil {
+		if _, err := os.Stat(s.path(p)); err != nil {
 			if opts.NoCreate {
 				continue
 			}
-			f, cerr := os.OpenFile(p, os.O_WRONLY|os.O_CREATE, 0666)
+			f, cerr := os.OpenFile(s.path(p), os.O_WRONLY|os.O_CREATE, 0666)
 			if cerr != nil {
 				status = errf(sio, "touch", "%s: %v", p, pathErr(cerr))
 				continue
@@ -421,7 +477,7 @@ func biTouch(s *Shell, sio *IO, args []string) int {
 			continue
 		}
 		now := time.Now()
-		if err := os.Chtimes(p, now, now); err != nil {
+		if err := os.Chtimes(s.path(p), now, now); err != nil {
 			status = errf(sio, "touch", "%s: %v", p, pathErr(err))
 		}
 	}
@@ -442,17 +498,17 @@ func biLn(s *Shell, sio *IO, args []string) int {
 		return errf(sio, "ln", "usage: ln [-sf] target linkname")
 	}
 	target, link := rest[0], rest[1]
-	if fi, err := os.Stat(link); err == nil && fi.IsDir() {
+	if fi, err := os.Stat(s.path(link)); err == nil && fi.IsDir() {
 		link = filepath.Join(link, filepath.Base(target))
 	}
 	if opts.Force {
-		os.Remove(link)
+		os.Remove(s.path(link))
 	}
 	var err error
 	if opts.Symbolic {
-		err = os.Symlink(target, link)
+		err = os.Symlink(target, s.path(link))
 	} else {
-		err = os.Link(target, link)
+		err = os.Link(s.path(target), s.path(link))
 	}
 	if err != nil {
 		return errf(sio, "ln", "%v", pathErr(err))
@@ -470,7 +526,7 @@ func biChmod(s *Shell, sio *IO, args []string) int {
 	}
 	status := 0
 	for _, p := range args[1:] {
-		if err := os.Chmod(p, os.FileMode(mode)); err != nil {
+		if err := os.Chmod(s.path(p), os.FileMode(mode)); err != nil {
 			status = errf(sio, "chmod", "%s: %v", p, pathErr(err))
 		}
 	}

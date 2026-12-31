@@ -40,8 +40,11 @@ At the terminal, smsh prints the prompt `smsh$ ` and runs each line as you
 type it. When a line leaves something open, such as a quotation mark or an
 `if` without its `fi`, the prompt changes to `> ` until it is closed. The
 prompts are the variables `PS1` and `PS2`, printed as they are. End with
-`exit` or `^D`. There is no command history or line editing, and `^C` ends
-smsh itself.
+`exit` or `^D`. There is no command history or line editing.
+
+`^C` stops the command that is running, or drops the line you are typing, and
+you get a new prompt. `$?` is then 130. Commands running in the background
+carry on. In a script, `^C` ends smsh.
 
 ### In GoVi
 
@@ -53,6 +56,9 @@ GoVi on the iPad uses smsh for everything that vi asks of a shell:
    and replaces them with what it prints. `!!sh` does it for one line and
    `!}sh` for a paragraph.
 *  `:shell` opens a pane where you type one command after another.
+
+`^C` stops a command here too, and the text a filter was working on stays as it
+was. In the `:shell` pane there is also a Stop button.
 
 Each `:!` command and filter has a shell of its own, so a variable set in one
 is gone in the next. In `:shell`, variables, functions and the directory last
@@ -294,8 +300,8 @@ ann is 31
 bob is 27
 ```
 
-A loop that never ends cannot be interrupted from inside GoVi. The usual cause
-is a counter that does not change. In particular `((n--))`, which counts in
+`^C` stops a loop that never ends. The usual cause is a counter that does not
+change. In particular `((n--))`, which counts in
 ksh, does nothing in smsh except report an error. Write `n=$((n - 1))`.
 
 ### break and continue
@@ -545,7 +551,8 @@ when smsh starts.
 `trap 'commands' EXIT` runs the commands when the shell ends, however it ends.
 It is the place to remove a temporary file. A subshell and a nested `sh` have
 an EXIT trap of their own. `trap - EXIT` removes it. Traps for signals can be
-set but never run.
+set but never run, but the EXIT trap does run when `^C` ends a subshell, a
+nested `sh` or a `:!` command in GoVi. A second `^C` stops the trap.
 
 ```sh
 trap 'rm -f tmp; echo cleaned up' EXIT
@@ -724,7 +731,7 @@ These behave differently:
    search along `PATH`.
 *  Every background command shares the process, so `$!` is always 0 and there
    is no `kill`, `fg` or `^Z`. When smsh ends, so do they.
-*  The current directory and the `umask` belong to the process. A `cd` in the
-   background, or in any but the last command of a pipe, moves the whole
-   shell; put it in `( )` or `$( )` when nothing else is running at the same
-   time. Two shells in one program share the directory.
+*  The `umask` belongs to the process: one set in `( )` lasts after it, and
+   two shells in one program share it.
+*  `^C` does not stop a command that is held up in opening a file, such as a
+   FIFO that nothing writes to.

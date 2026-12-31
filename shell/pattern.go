@@ -14,60 +14,50 @@ func matchPat(pat, s string) bool {
 }
 
 func matchRunes(p, s []rune) bool {
-	for len(p) > 0 {
-		switch p[0] {
-		case '*':
-			for len(p) > 0 && p[0] == '*' {
-				p = p[1:]
-			}
-			if len(p) == 0 {
-				return true
-			}
-			for k := 0; k <= len(s); k++ {
-				if matchRunes(p, s[k:]) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			if len(s) == 0 {
-				return false
-			}
-			p, s = p[1:], s[1:]
-		case '[':
-			ok, rest, valid := matchClass(p, s)
-			if !valid {
-				// literal [
-				if len(s) == 0 || s[0] != '[' {
-					return false
-				}
-				p, s = p[1:], s[1:]
-				continue
-			}
-			if !ok {
-				return false
-			}
+	// Only the last * seen has to be tried with more: whatever an earlier one
+	// could take as well, this one can.
+	star := false
+	var starP, starS []rune
+	for {
+		if len(p) > 0 && p[0] == '*' {
+			p = p[1:]
+			star, starP, starS = true, p, s
+			continue
+		}
+		if len(p) == 0 && (len(s) == 0 || len(starP) == 0 && star) {
+			return true
+		}
+		if rest, ok := matchOne(p, s); ok {
 			p, s = rest, s[1:]
-		case '\\':
-			if len(p) > 1 {
-				if len(s) == 0 || s[0] != p[1] {
-					return false
-				}
-				p, s = p[2:], s[1:]
-			} else {
-				if len(s) == 0 || s[0] != '\\' {
-					return false
-				}
-				p, s = p[1:], s[1:]
-			}
-		default:
-			if len(s) == 0 || s[0] != p[0] {
-				return false
-			}
-			p, s = p[1:], s[1:]
+			continue
+		}
+		if !star || len(starS) == 0 {
+			return false
+		}
+		starS = starS[1:]
+		p, s = starP, starS
+	}
+}
+
+// matchOne matches s[0] against the start of p, which is not a *, and returns
+// what follows in p.
+func matchOne(p, s []rune) (rest []rune, ok bool) {
+	if len(p) == 0 || len(s) == 0 {
+		return nil, false
+	}
+	switch p[0] {
+	case '?':
+		return p[1:], true
+	case '[':
+		if ok, rest, valid := matchClass(p, s); valid {
+			return rest, ok
+		}
+	case '\\':
+		if len(p) > 1 {
+			p = p[1:]
 		}
 	}
-	return len(s) == 0
+	return p[1:], s[0] == p[0]
 }
 
 // matchClass matches s[0] against a [...] class at the start of p.
@@ -171,7 +161,7 @@ func unescapeGlob(s string) string {
 
 // globPattern expands a pattern (with backslash escapes) against the
 // filesystem. Returns nil if nothing matched.
-func globPattern(pat string) []string {
+func (s *Shell) globPattern(pat string) []string {
 	dirOnly := strings.HasSuffix(pat, "/")
 	pat = strings.TrimRight(pat, "/")
 	if pat == "" {
@@ -197,13 +187,16 @@ func globPattern(pat string) []string {
 			lit := unescapeGlob(seg)
 			for _, d := range dirs {
 				cand := joinPath(d, lit)
-				if _, err := os.Lstat(cand); err == nil {
+				if _, err := os.Lstat(s.path(cand)); err == nil {
 					next = append(next, cand)
 				}
 			}
 		} else {
 			for _, d := range dirs {
-				ents, err := os.ReadDir(d)
+				if s.ctx.Err() != nil {
+					return nil
+				}
+				ents, err := os.ReadDir(s.path(d))
 				if err != nil {
 					continue
 				}
@@ -226,7 +219,7 @@ func globPattern(pat string) []string {
 	if dirOnly {
 		var out []string
 		for _, d := range dirs {
-			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+			if fi, err := os.Stat(s.path(d)); err == nil && fi.IsDir() {
 				out = append(out, d+"/")
 			}
 		}

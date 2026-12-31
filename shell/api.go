@@ -10,10 +10,12 @@
 //	status := sh.Run(`for f in *.go; do echo "$f"; done`, shell.StdIO())
 //
 // A Shell holds mutable state (variables, functions, options, the current
-// working directory of the process) and is not safe for concurrent use.
+// working directory) and is not safe for concurrent use, Interrupt excepted.
+// Its working directory is that of the process unless SetDir gives it one.
 package shell
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -57,17 +59,18 @@ func NewIO(in io.Reader, out, err io.Writer) *IO {
 // StdIO returns the streams of the current process.
 func StdIO() *IO { return NewIO(os.Stdin, os.Stdout, os.Stderr) }
 
-// In, Out, and Err return the streams of an IO. A builtin registered with
-// RegisterBuiltin uses them to read its input and write its results, rather
+// In, Out, and Err return the streams of an IO, as they were given to NewIO or
+// made by a redirection or a pipe, so that a host can recognize its own. A builtin
+// registered with RegisterBuiltin uses them to read its input and write its results, rather
 // than touching the process streams directly, so that it works under
 // redirection and in pipelines.
-func (p *IO) In() io.Reader { return p.in }
+func (p *IO) In() io.Reader { return rawReader(p.in) }
 
 // Out returns the standard output stream.
-func (p *IO) Out() io.Writer { return p.out }
+func (p *IO) Out() io.Writer { return rawWriter(p.out) }
 
 // Err returns the standard error stream.
-func (p *IO) Err() io.Writer { return p.err }
+func (p *IO) Err() io.Writer { return rawWriter(p.err) }
 
 // SetArgs sets $0 and the positional parameters.
 func (s *Shell) SetArgs(name0 string, params ...string) {
@@ -112,7 +115,7 @@ func (s *Shell) Func(name string) bool { _, ok := s.funcs[name]; return ok }
 // parameters set to args. It returns the exit status; a status of 127 with a
 // non-nil error means the file could not be read.
 func (s *Shell) RunFile(path string, args []string, sio *IO) (int, error) {
-	data, err := readFileString(path)
+	data, err := s.readFile(path)
 	if err != nil {
 		s.status = 127
 		return s.status, err
@@ -125,10 +128,17 @@ func (s *Shell) RunFile(path string, args []string, sio *IO) (int, error) {
 // shell's final input has been run.
 func (s *Shell) RunExitTrap(sio *IO) { s.runExitTrap(sio) }
 
+// ErrInterrupted is what a Read of the terminal returns to REPL when the user
+// interrupts it.
+var ErrInterrupted = errors.New("interrupted")
+
 // REPL reads commands from sio.in and runs them until end of input or an exit
 // builtin, prompting on sio.err with $PS1 and $PS2. Input that is not yet a
 // complete command (an unterminated quote, an open if, and so on) is carried
 // over to the next line.
+//
+// Interrupt stops the command and not the REPL. For an interrupt at the prompt
+// to drop the line, the Read of sio.in has to return ErrInterrupted.
 func (s *Shell) REPL(sio *IO) {
 	s.interactive = true
 	acc := ""
@@ -139,6 +149,11 @@ func (s *Shell) REPL(sio *IO) {
 		}
 		fmt.Fprint(sio.err, prompt)
 		line, err := readLine(sio.in)
+		if errors.Is(err, ErrInterrupted) {
+			acc = ""
+			s.status = statusInterrupted
+			continue
+		}
 		if err != nil && line == "" && acc == "" {
 			fmt.Fprintln(sio.err)
 			return
@@ -192,6 +207,9 @@ func (s *Shell) LineREPL() *LineREPL {
 // Continued reports whether the driver is mid-command, awaiting continuation
 // lines. Hosts show the PS2 prompt while it is true, PS1 otherwise.
 func (r *LineREPL) Continued() bool { return r.acc != "" }
+
+// Reset drops the lines of an unfinished command, as ^C at a prompt does.
+func (r *LineREPL) Reset() { r.acc = "" }
 
 // Prompt is the prompt to show for the next input line: $PS2 (default "> ")
 // mid-command, else $PS1 (default "smsh$ ").

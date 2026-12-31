@@ -40,7 +40,7 @@ func readLines(r io.Reader) []string {
 }
 
 // forEachInput runs fn over each named file, or stdin if no names.
-func forEachInput(sio *IO, cmd string, names []string, fn func(name string, r io.Reader)) int {
+func (s *Shell) forEachInput(sio *IO, cmd string, names []string, fn func(name string, r io.Reader)) int {
 	if len(names) == 0 {
 		fn("", sio.in)
 		return 0
@@ -51,7 +51,7 @@ func forEachInput(sio *IO, cmd string, names []string, fn func(name string, r io
 			fn("-", sio.in)
 			continue
 		}
-		f, err := os.Open(p)
+		f, err := s.open(p)
 		if err != nil {
 			status = errf(sio, cmd, "%s: %v", p, pathErr(err))
 			continue
@@ -96,7 +96,7 @@ func biGrep(s *Shell, sio *IO, args []string) int {
 	files := rest[1:]
 	multi := len(files) > 1
 	matched := false
-	st := forEachInput(sio, "grep", files, func(name string, r io.Reader) {
+	st := s.forEachInput(sio, "grep", files, func(name string, r io.Reader) {
 		count := 0
 		lineNo := 0
 		for {
@@ -160,7 +160,7 @@ func biHead(s *Shell, sio *IO, args []string) int {
 		return 2
 	}
 	multi := len(rest) > 1
-	return forEachInput(sio, "head", rest, func(name string, r io.Reader) {
+	return s.forEachInput(sio, "head", rest, func(name string, r io.Reader) {
 		if multi {
 			fmt.Fprintf(sio.out, "==> %s <==\n", name)
 		}
@@ -187,7 +187,7 @@ func biTail(s *Shell, sio *IO, args []string) int {
 		return 2
 	}
 	multi := len(rest) > 1
-	return forEachInput(sio, "tail", rest, func(name string, r io.Reader) {
+	return s.forEachInput(sio, "tail", rest, func(name string, r io.Reader) {
 		if multi {
 			fmt.Fprintf(sio.out, "==> %s <==\n", name)
 		}
@@ -254,7 +254,7 @@ func biWc(s *Shell, sio *IO, args []string) int {
 		}
 		fmt.Fprintln(sio.out, strings.Join(parts, ""))
 	}
-	st := forEachInput(sio, "wc", rest, func(name string, r io.Reader) {
+	st := s.forEachInput(sio, "wc", rest, func(name string, r io.Reader) {
 		l, w, c := count(r)
 		tl, tw, tc = tl+l, tw+w, tc+c
 		show(l, w, c, name)
@@ -277,7 +277,7 @@ func biSort(s *Shell, sio *IO, args []string) int {
 		return 2
 	}
 	var lines []string
-	st := forEachInput(sio, "sort", rest, func(name string, r io.Reader) {
+	st := s.forEachInput(sio, "sort", rest, func(name string, r io.Reader) {
 		lines = append(lines, readLines(r)...)
 	})
 	numPrefix := func(l string) float64 {
@@ -331,7 +331,7 @@ func biUniq(s *Shell, sio *IO, args []string) int {
 		return 2
 	}
 	var lines []string
-	st := forEachInput(sio, "uniq", rest, func(name string, r io.Reader) {
+	st := s.forEachInput(sio, "uniq", rest, func(name string, r io.Reader) {
 		lines = append(lines, readLines(r)...)
 	})
 	emit := func(line string, count int) {
@@ -518,7 +518,7 @@ func biCut(s *Shell, sio *IO, args []string) int {
 	if opts.Delim != "" {
 		delim = opts.Delim[:1]
 	}
-	return forEachInput(sio, "cut", rest, func(name string, r io.Reader) {
+	return s.forEachInput(sio, "cut", rest, func(name string, r io.Reader) {
 		for {
 			line, rerr := readLine(r)
 			if rerr != nil && line == "" {
@@ -571,7 +571,7 @@ func biTee(s *Shell, sio *IO, args []string) int {
 		} else {
 			flags |= os.O_TRUNC
 		}
-		f, err := os.OpenFile(p, flags, 0666)
+		f, err := os.OpenFile(s.path(p), flags, 0666)
 		if err != nil {
 			status = errf(sio, "tee", "%s: %v", p, pathErr(err))
 			continue

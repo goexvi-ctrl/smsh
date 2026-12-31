@@ -60,11 +60,15 @@ Main entry points:
     sh.Run(src, io) int               run shell source, return the status
     sh.RunFile(path, args, io)        run a script file
     sh.REPL(io)                       interactive loop with $PS1/$PS2
+    sh.LineREPL()                     the same, fed one line at a time
     sh.SetOptions / sh.Options        the -e -x -u -f flags
     sh.SetArgs / sh.Args              $0 and the positional parameters
     sh.Var / SetVar / Export / Unset  shell variables
     sh.Status / sh.Exited             result of the last run
     sh.RunExitTrap(io)                run the EXIT trap when finishing
+    sh.SetDir / Dir / Path            a working directory of the shell's own
+    sh.SetContext / Context           what ends the shell and all it runs
+    sh.Interrupt()                    stop the running command, as ^C does
 
 You can add commands of your own, which then behave like any other builtin
 (redirectable, pipeable):
@@ -75,8 +79,21 @@ You can add commands of your own, which then behave like any other builtin
             return 0
         })
 
-A `*Shell` carries mutable state and is not safe for concurrent use; the
-builtin table is package-global, so register before starting a shell.
+A `*Shell` carries mutable state and is not safe for concurrent use, except
+that `Interrupt` may be called from any goroutine.  The builtin table is
+package-global, so register before starting a shell.
+
+Several shells can run in one process.  `SetDir` gives each a working
+directory of its own; without it a shell uses the process's, and `cd` changes
+that for everybody.  A builtin of yours that opens files should open
+`s.Path(name)`, and one that waits for something other than its streams should
+watch `s.Context()`, or `Interrupt` cannot stop it.
+
+A command stops at an interrupt where it next reads, writes or starts another
+command.  If your reader waits for a user, make its `Read` fail at an
+interrupt; `REPL` takes `shell.ErrInterrupted` from it as a `^C` at the prompt.
+`terminal.go` does this for the smsh command.  EXIT traps run after an
+interrupt, and another one stops them.
 
 ## What it supports
 
@@ -94,14 +111,15 @@ all of it, with examples, and lists the differences from ksh.
 - Background jobs are goroutines: there is no job control, `$!` is always 0.
 - `readonly` is accepted but not enforced; `typeset` flags are ignored.
 - No aliases, no `[[ ]]`, no `(( ))`, no arrays, no process substitution.
-- The current directory and the umask are those of the process, so two shells
-  in one program share them.
-- A running command cannot be interrupted from outside.
+- The umask is that of the process, so two shells in one program share it. So
+  is the current directory, unless the host calls `SetDir`.
 
 ## Layout
 
     main.go                entry point, -c / script / interactive REPL
+    terminal.go            ^C at the terminal
     shell/api.go           the exported API (New, IO, Run, REPL, ...)
+    shell/context.go       working directory, context and interrupt
     shell/lex.go           tokenizer (quotes, operators, heredocs)
     shell/parse.go         recursive-descent parser -> AST (ast.go)
     shell/expand.go        word expansion: parameters, substitution, splitting

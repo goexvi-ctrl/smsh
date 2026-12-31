@@ -67,8 +67,14 @@ func biSleep(s *Shell, sio *IO, args []string) int {
 	if err != nil || f < 0 {
 		return errf(sio, "sleep", "%s: invalid time interval", args[0])
 	}
-	time.Sleep(time.Duration(f * float64(time.Second)))
-	return 0
+	t := time.NewTimer(time.Duration(f * float64(time.Second)))
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return 0
+	case <-s.ctx.Done():
+		return statusInterrupted
+	}
 }
 
 func biEnv(s *Shell, sio *IO, args []string) int {
@@ -219,7 +225,7 @@ func biTest(s *Shell, sio *IO, args []string) int {
 	if len(args) == 0 {
 		return 1
 	}
-	t := &testP{args: args}
+	t := &testP{sh: s, args: args}
 	v, err := t.expr()
 	if err != nil {
 		return errf(sio, "test", "%v", err)
@@ -235,6 +241,7 @@ func biTest(s *Shell, sio *IO, args []string) int {
 }
 
 type testP struct {
+	sh   *Shell
 	args []string
 	pos  int
 }
@@ -335,19 +342,19 @@ func (t *testP) primary() (bool, error) {
 		if !ok {
 			return false, fmt.Errorf("missing argument after %q", op)
 		}
-		return testBinary(a, op, b)
+		return t.sh.testBinary(a, op, b)
 	}
 	if unaryTestOps[a] {
 		b, ok := t.next()
 		if !ok {
 			return false, fmt.Errorf("missing argument after %q", a)
 		}
-		return testUnary(a, b)
+		return t.sh.testUnary(a, b)
 	}
 	return a != "", nil
 }
 
-func testUnary(op, arg string) (bool, error) {
+func (s *Shell) testUnary(op, arg string) (bool, error) {
 	switch op {
 	case "-z":
 		return arg == "", nil
@@ -356,8 +363,8 @@ func testUnary(op, arg string) (bool, error) {
 	case "-t":
 		return false, nil
 	}
-	fi, err := os.Stat(arg)
-	li, lerr := os.Lstat(arg)
+	fi, err := os.Stat(s.path(arg))
+	li, lerr := os.Lstat(s.path(arg))
 	switch op {
 	case "-e":
 		return err == nil, nil
@@ -401,7 +408,7 @@ func testUnary(op, arg string) (bool, error) {
 	return false, fmt.Errorf("unknown operator %q", op)
 }
 
-func testBinary(a, op, b string) (bool, error) {
+func (s *Shell) testBinary(a, op, b string) (bool, error) {
 	switch op {
 	case "=", "==":
 		return a == b, nil
@@ -412,8 +419,8 @@ func testBinary(a, op, b string) (bool, error) {
 	case ">":
 		return a > b, nil
 	case "-nt", "-ot", "-ef":
-		fa, ea := os.Stat(a)
-		fb, eb := os.Stat(b)
+		fa, ea := os.Stat(s.path(a))
+		fb, eb := os.Stat(s.path(b))
 		switch op {
 		case "-nt":
 			return ea == nil && (eb != nil || fa.ModTime().After(fb.ModTime())), nil

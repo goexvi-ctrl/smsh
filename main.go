@@ -40,6 +40,9 @@ func main() {
 		Nounset: opts.Nounset,
 		Noglob:  opts.Noglob,
 	})
+	// So that a cd in a background job, or in the middle of a pipe, does not
+	// move the whole shell. If the directory is gone, the process's will do.
+	_ = sh.SetDir(".")
 	sio := shell.StdIO()
 
 	switch {
@@ -55,7 +58,7 @@ func main() {
 		}
 	default:
 		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
-			sh.REPL(sio)
+			repl(sh, sio)
 		} else {
 			data, _ := io.ReadAll(os.Stdin)
 			sh.Run(string(data), sio)

@@ -626,9 +626,9 @@ func biSource(s *Shell, sio *IO, args []string) int {
 	if len(args) == 0 {
 		return errf(sio, ".", "filename argument required")
 	}
-	data, err := readFileString(args[0])
+	data, err := s.readFile(args[0])
 	if err != nil {
-		return errf(sio, ".", "%v", err)
+		return errf(sio, ".", "%v", asTyped(err, args[0]))
 	}
 	prog, perr := parseScript(data)
 	if perr != nil {
@@ -700,7 +700,7 @@ func biExec(s *Shell, sio *IO, args []string) int {
 		return 127
 	}
 	if s.curBase != nil {
-		*s.curBase = *sio
+		*s.curBase = *sio.unwrapped()
 		s.execSwap = true
 	}
 	return 0
@@ -729,8 +729,17 @@ func biTrap(s *Shell, sio *IO, args []string) int {
 }
 
 func biWait(s *Shell, sio *IO, args []string) int {
-	s.bgWG.Wait()
-	return 0
+	done := make(chan struct{})
+	go func() {
+		s.bgWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return 0
+	case <-s.ctx.Done():
+		return statusInterrupted
+	}
 }
 
 func biHelp(s *Shell, sio *IO, args []string) int {

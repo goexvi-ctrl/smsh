@@ -3,7 +3,6 @@ package shell
 import (
 	"fmt"
 	"io"
-	"os"
 )
 
 func init() {
@@ -66,7 +65,7 @@ func biSh(s *Shell, sio *IO, args []string) int {
 			name, args = args[0], args[1:]
 		}
 	case len(args) > 0 && !stdin:
-		data, err := readFileString(args[0])
+		data, err := s.readFile(args[0])
 		if err != nil {
 			fmt.Fprintf(sio.err, "sh: %s: %s\n", args[0], pathErr(err))
 			return 127
@@ -88,9 +87,11 @@ func biSh(s *Shell, sio *IO, args []string) int {
 			sub.Export(n, v)
 		}
 	}
-	if wd, err := os.Getwd(); err == nil {
+	sub.dir, sub.depth = s.dir, s.depth
+	sub.base, sub.ctx, sub.running = s.base, s.ctx, s.running
+	if wd, err := s.getwd(); err == nil {
 		sub.setVar("PWD", wd)
-		defer restoreDir(wd)
+		defer s.returnTo(wd)
 	}
 	sub.SetOptions(o)
 	sub.SetArgs(name, args...)

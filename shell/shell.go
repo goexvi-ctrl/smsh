@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math/rand"
@@ -51,7 +52,12 @@ type Shell struct {
 	bgWG        *sync.WaitGroup
 	optIndex    int // getopts state
 	optSub      int
-	exited      bool // an exit builtin terminated the shell
+	exited      bool            // an exit builtin terminated the shell
+	dir         string          // working directory of its own (SetDir), or ""
+	depth       int             // nesting of functions, eval, scripts and shells
+	base        context.Context // of the shell (SetContext), and so of its background jobs
+	ctx         context.Context // of the command being run
+	running     *running
 }
 
 func New() *Shell {
@@ -62,6 +68,9 @@ func New() *Shell {
 		traps:    map[string]string{},
 		name0:    "smsh",
 		bgWG:     &sync.WaitGroup{},
+		base:     context.Background(),
+		ctx:      context.Background(),
+		running:  &running{},
 	}
 	for _, kv := range os.Environ() {
 		if eq := strings.IndexByte(kv, '='); eq > 0 {
@@ -90,6 +99,11 @@ func (s *Shell) clone() *Shell {
 		traps:       map[string]string{},
 		interactive: s.interactive,
 		bgWG:        s.bgWG,
+		dir:         s.dir,
+		depth:       s.depth,
+		base:        s.base,
+		ctx:         s.ctx,
+		running:     s.running,
 	}
 	for k, v := range s.vars {
 		n.vars[k] = v
@@ -186,8 +200,10 @@ func (s *Shell) specialVar(name string) (string, bool) {
 	return "", false
 }
 
-// Run parses and executes src. Syntax errors are reported on io.err.
-func (s *Shell) Run(src string, sio *IO) int {
+// Run parses and executes src. Syntax errors are reported on io.err. Interrupt
+// stops it.
+func (s *Shell) Run(src string, sio *IO) (status int) {
+	defer s.begin(s.ctx)()
 	prog, err := parseScript(src)
 	if err != nil {
 		if err == ErrIncomplete {
@@ -198,10 +214,19 @@ func (s *Shell) Run(src string, sio *IO) int {
 		s.status = 2
 		return s.status
 	}
+	// The command interrupted last may have ended without an error.
+	defer func() {
+		if s.ctx.Err() != nil {
+			s.status = statusInterrupted
+			status = s.status
+		}
+	}()
 	if err := s.runList(prog, sio); err != nil {
 		if ee, ok := err.(exitErr); ok {
 			s.status = ee.code
 			s.exited = true
+		} else if interrupted(err) {
+			s.status = statusInterrupted
 		} else {
 			fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
 		}
@@ -217,6 +242,8 @@ func (s *Shell) runExitTrap(sio *IO) {
 	}
 	delete(s.traps, "EXIT")
 	if prog, err := parseScript(cmd); err == nil {
+		// Not under s.ctx: the trap cleans up after an interrupt too.
+		defer s.begin(s.base)()
 		saved := s.status
 		err := s.runList(prog, sio)
 		s.status = saved

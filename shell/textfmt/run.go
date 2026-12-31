@@ -40,6 +40,13 @@ var errHelp = errors.New("help")
 // A file named "-" is stdin, as it is for the other commands of smsh, though
 // not for the macOS fmt.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	open := func(name string) (io.ReadCloser, error) { return os.Open(name) }
+	return RunFiles(args, open, stdin, stdout, stderr)
+}
+
+// RunFiles is Run with the files opened by open, for a host whose relative
+// names are not relative to the directory of the process.
+func RunFiles(args []string, open func(string) (io.ReadCloser, error), stdin io.Reader, stdout, stderr io.Writer) int {
 	o, files, err := parseArgs(args)
 	if err == errHelp {
 		fmt.Fprint(stderr, usage)
@@ -52,7 +59,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		return exitUsage
 	}
-	in := &input{stdin: stdin, stderr: stderr, names: files}
+	in := &input{open: open, stdin: stdin, stderr: stderr, names: files}
 	if len(files) == 0 {
 		in.names = []string{"-"}
 	}
@@ -192,6 +199,7 @@ func number(s string) int {
 // input reads the named files as one stream. A file that cannot be read is
 // reported and skipped, and sets status.
 type input struct {
+	open   func(string) (io.ReadCloser, error)
 	stdin  io.Reader
 	stderr io.Writer
 	names  []string // not opened yet
@@ -209,7 +217,7 @@ func (in *input) Read(p []byte) (int, error) {
 			in.name, in.names = in.names[0], in.names[1:]
 			if in.name == "-" {
 				in.cur = in.stdin
-			} else if f, err := os.Open(in.name); err != nil {
+			} else if f, err := in.open(in.name); err != nil {
 				in.fail(err)
 				continue
 			} else {
@@ -222,7 +230,7 @@ func (in *input) Read(p []byte) (int, error) {
 				in.fail(err)
 			}
 			if in.name != "-" {
-				in.cur.(*os.File).Close()
+				in.cur.(io.Closer).Close()
 			}
 			in.cur = nil
 		}

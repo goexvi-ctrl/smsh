@@ -28,10 +28,12 @@ func (s *Shell) runList(l *List, sio *IO) error {
 	for _, ao := range l.AndOrs {
 		if ao.Bg {
 			cl := s.clone()
+			cl.ctx, cl.running = s.base, &running{} // ^C is not for background jobs
 			s.bgWG.Add(1)
 			go func(ao *AndOr) {
 				defer s.bgWG.Done()
-				_ = cl.runAndOr(ao, &IO{in: eofReader{}, out: sio.out, err: sio.err})
+				bio := (&IO{in: eofReader{}, out: sio.out, err: sio.err}).unwrapped()
+				_ = cl.contained(bio, func() error { return cl.runAndOr(ao, bio) })
 			}(ao)
 			s.status = 0
 			continue
@@ -72,6 +74,9 @@ func (s *Shell) runAndOr(ao *AndOr, sio *IO) error {
 }
 
 func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
+	if s.ctx.Err() != nil {
+		return interruptErr{}
+	}
 	var err error
 	if len(pl.Cmds) == 1 {
 		err = s.runCommand(pl.Cmds[0], sio)
@@ -97,7 +102,7 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 			wg.Add(1)
 			go func(sh *Shell, cmd Command, cio *IO, pw *io.PipeWriter, myIn io.Reader, isLast bool) {
 				defer wg.Done()
-				e := sh.runCommand(cmd, cio)
+				e := sh.contained(cio, func() error { return sh.runCommand(cmd, cio) })
 				if pw != nil {
 					pw.Close()
 				}
@@ -261,6 +266,9 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 
 func (s *Shell) withRedirs(rs []*Redir, sio *IO, fn func(*IO) error) error {
 	nio, cleanup, err := s.applyRedirs(rs, sio)
+	if interrupted(err) {
+		return interruptErr{}
+	}
 	if err != nil {
 		fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
 		s.status = 1
@@ -272,6 +280,9 @@ func (s *Shell) withRedirs(rs []*Redir, sio *IO, fn func(*IO) error) error {
 
 // expandFail reports an expansion error; non-interactive shells exit.
 func (s *Shell) expandFail(err error, sio *IO) error {
+	if interrupted(err) {
+		return interruptErr{}
+	}
 	fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
 	s.status = 1
 	if !s.interactive {
@@ -329,9 +340,17 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		fmt.Fprintf(sio.err, "+ %s\n", strings.Join(parts, " "))
 	}
 
+	// An expansion may have been cut short: rm must not get half its arguments.
+	if s.ctx.Err() != nil {
+		return interruptErr{}
+	}
+
 	if len(argv) == 0 {
 		// assignments only (plus possible redirection side effects)
 		nio, cleanup, err := s.applyRedirs(c.Redirs, sio)
+		if interrupted(err) {
+			return interruptErr{}
+		}
 		if err != nil {
 			fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
 			s.status = 1
@@ -347,6 +366,9 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	}
 
 	nio, cleanup, err := s.applyRedirs(c.Redirs, sio)
+	if interrupted(err) {
+		return interruptErr{}
+	}
 	if err != nil {
 		fmt.Fprintf(sio.err, "%s: %v\n", s.name0, err)
 		s.status = 1
@@ -379,7 +401,9 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	s.execSwap = false
 
 	var cmdErr error
+	s.depth++
 	func() {
+		defer func() { s.depth-- }()
 		defer func() {
 			if r := recover(); r != nil {
 				switch v := r.(type) {
@@ -391,16 +415,22 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 					cmdErr = v
 				case continueErr:
 					cmdErr = v
+				case interruptErr:
+					cmdErr = v
 				default:
 					panic(r)
 				}
 			}
 		}()
 		switch {
+		case s.depth > maxDepth:
+			// Unwound like an interrupt: everything up to the prompt goes.
+			fmt.Fprintf(nio.err, "%s: %s: nested too deeply\n", s.name0, name)
+			cmdErr = interruptErr{}
 		case s.funcs[name] != nil:
 			cmdErr = s.callFunc(s.funcs[name], args, nio)
 		case builtinTab[name] != nil:
-			s.status = builtinTab[name].fn(s, nio, args)
+			s.status = builtinTab[name].fn(s, s.stoppable(nio), args)
 		default:
 			fmt.Fprintf(nio.err, "%s: %s: command not found (external commands are disabled)\n", s.name0, name)
 			s.status = 127
@@ -468,14 +498,14 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 		}
 		fail := func(err error) (*IO, func(), error) {
 			cleanup()
-			return nil, nil, err
+			return nil, nil, asTyped(err, target)
 		}
 		switch r.Op {
 		case "<":
 			if fd > 0 {
 				return fail(fmt.Errorf("input redirection for fd %d not supported", fd))
 			}
-			f, err := os.Open(target)
+			f, err := os.Open(s.path(target))
 			if err != nil {
 				return fail(err)
 			}
@@ -488,7 +518,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			} else {
 				flags |= os.O_TRUNC
 			}
-			f, err := os.OpenFile(target, flags, 0666)
+			f, err := os.OpenFile(s.path(target), flags, 0666)
 			if err != nil {
 				return fail(err)
 			}
@@ -503,7 +533,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			if fd > 0 {
 				return fail(fmt.Errorf("fd %d not supported", fd))
 			}
-			f, err := os.OpenFile(target, os.O_RDWR|os.O_CREATE, 0666)
+			f, err := os.OpenFile(s.path(target), os.O_RDWR|os.O_CREATE, 0666)
 			if err != nil {
 				return fail(err)
 			}
@@ -526,7 +556,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 					return fail(err)
 				}
 			} else {
-				f, err := os.Create(target)
+				f, err := os.Create(s.path(target))
 				if err != nil {
 					return fail(err)
 				}
@@ -575,26 +605,34 @@ func getWriter(nio *IO, fd int) (io.Writer, error) {
 
 // subshell runs body in a copy of the shell, with the EXIT trap body sets if
 // it sets one, and returns its status. Nothing body does changes s, and the
-// working directory, which belongs to the process, is put back.
+// working directory, if it belongs to the process, is put back.
 func (s *Shell) subshell(body *List, sio *IO) (int, error) {
 	cl := s.clone()
-	if wd, err := os.Getwd(); err == nil {
-		defer restoreDir(wd)
+	if wd, err := s.getwd(); err == nil {
+		defer s.returnTo(wd)
 	}
 	err := cl.runList(body, sio)
 	switch e := err.(type) {
 	case nil, breakErr, continueErr, returnErr:
+		err = nil
 	case exitErr:
-		cl.status = e.code
-	default:
-		return cl.status, err
+		cl.status, err = e.code, nil
+	}
+	if s.ctx.Err() != nil {
+		// Even if body ended without an error: its output may be cut short,
+		// and must not become the arguments of a command.
+		cl.status, err = statusInterrupted, interruptErr{}
 	}
 	cl.runExitTrap(sio)
-	return cl.status, nil
+	return cl.status, err
 }
 
-// restoreDir returns the process to the directory wd if it has left it.
-func restoreDir(wd string) {
+// returnTo puts the process back in the directory wd if a subshell has left
+// it. A shell with a directory of its own does not move the process.
+func (s *Shell) returnTo(wd string) {
+	if s.dir != "" {
+		return
+	}
 	if now, err := os.Getwd(); err != nil || now != wd {
 		_ = os.Chdir(wd)
 	}
