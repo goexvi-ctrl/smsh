@@ -102,7 +102,7 @@ interrupt, and another one stops them.
 
 Variables, quoting, pipes, redirection, here documents, `if`, `case`, `for`,
 `while`, `until`, functions, arithmetic, command substitution and file name
-patterns, with about sixty builtin commands. [MANUAL.md](MANUAL.md) describes
+patterns, with nearly eighty builtin commands. [MANUAL.md](MANUAL.md) describes
 all of it, with examples, and lists the differences from ksh.
 
 ## Deliberate limits

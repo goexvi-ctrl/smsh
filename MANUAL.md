@@ -633,6 +633,10 @@ data
 cleaned up
 ```
 
+A script that others may run at the same time should not choose the name
+itself: [`mktemp`](#commands-for-files) finds one that is free, as in
+`tmp=$(mktemp)`.
+
 ## The commands
 
 `help` lists them. A command given an option it does not have prints the ones
@@ -678,16 +682,25 @@ name is standard input.
 
 | Command | What it does |
 |---|---|
+| `base64 [-w width] [file]`, `base64 -d [file]` | write a file as base64, in one line as on macOS (GNU breaks it at 76), or in lines of `width` characters; `-d` (or `-D`) turns base64 back into what it was |
 | `cat [-n]` | print the files one after another; `-n` numbers the lines |
 | `cfmt [-n width] [-d mark]` | re-fill the comment (`//`, `#` or `-- `) at the start of standard input to 80 columns, and copy the rest; directives such as `//go:generate` and a `#!` line at the start stay as they are |
+| `comm [-123] file1 file2` | compare two sorted files: in three columns, the lines only in the first, only in the second, and in both; `-1`, `-2` and `-3` leave a column out, so `-12` prints the lines in both |
 | `cut -f list [-d char]`, `cut -c list` | print some fields or characters of each line; the list is like `1,3-5,7-`, and fields are separated by tabs or by `char` |
+| `expand [-i] [-t list]` | change tabs to spaces; the tab stops are 8 columns apart, with `-t 4` or `-4` 4 columns, and with `-t 4,8,20` at these; `-i` only at the start of a line |
 | `fmt` | fill paragraphs; `fmt -72` to 72 columns, and `fmt -h` lists the options |
+| `fold [-bs] [-w width]` | break lines longer than 80 columns, or `width`; `-s` after a blank where there is one, `-b` counting bytes |
 | `grep [-cFilnqv] pattern` | print the lines that match: `-c` count them, `-F` plain text and not a pattern, `-i` ignore case, `-l` only the names of the files, `-n` line numbers, `-q` print nothing, `-v` the lines that do not match |
 | `head [-n lines]` | print the first 10 lines, or as many as given |
+| `paste [-s] [-d list]` | join the lines of the files side by side with a tab, or in turn with the characters of the list, which can have `\n`, `\t`, `\\` and `\0` (nothing); `-s` puts the lines of each file in one. Each `-` takes the next line of standard input: `ls \| paste - - -` prints three columns |
+| `rev` | reverse the characters of each line |
+| `sed [-nE] script`, `sed [-nE] -e script ...` | [edit the lines by a script](#sed) and print them; `-n` prints only what the script does, and with `-E` (or `-r`) the patterns are extended ones |
+| `sha256sum` | print the SHA-256 checksum of each file, and its name |
 | `sort [-nru]` | sort the lines: `-n` by number, `-r` in reverse, `-u` each line once |
 | `tail [-n lines]` | print the last 10 lines, or as many as given |
 | `tee [-a] file ...` | copy standard input to the files and to the output; `-a` adds to the files |
 | `tr [-s] set1 set2`, `tr -d set1` | on standard input, replace the characters of one set with those of the other, or delete them; `-s` prints a repeated character once |
+| `unexpand [-a] [-t list]` | change the blanks at the start of a line to tabs, and with `-a` or `-t` all runs of two or more that reach a tab stop; `-t` is that of `expand` |
 | `uniq [-cdu]` | drop repeated neighboring lines: `-c` with counts, `-d` only repeated ones, `-u` only the others |
 | `wc [-clw]` | count lines, words and bytes: `-l`, `-w` and `-c` choose |
 
@@ -704,11 +717,17 @@ an error. Write `tr a-z A-Z`.
 | `basename path [suffix]` | the last part of the path, without the suffix |
 | `chmod mode file ...` | set the permissions; the mode is octal, such as 644 |
 | `cp [-fr] file ... target` | copy; `-r` (or `-R`) for directories, in which symbolic links are copied as links, and FIFOs and devices not at all |
+| `diff [-iqruw] [-U lines] file1 file2` | print the lines that differ, in the formats that `patch` reads: by default as `2,3c2`, with `-u` the unified format with 3 lines around each change, and with `-U` as many as given. `-i` ignores case, `-w` all white space, and `-q` says only that the files differ. Two directories are compared name by name, with `-r` those in them too; a file and a directory, with the file of that name in it. One of the names can be `-` for standard input. The status is 0 for no difference, 1 for some and 2 after an error |
 | `dirname path` | the path without its last part |
+| `du [-hks] [path ...]` | the disk space that each directory takes with all that is in it, in units of 1024 bytes, as with `-k` (on macOS the unit without `-k` is 512): `-h` prints sizes such as `1.5K` and `12M`, `-s` only the sums for the paths given. A file with several links counts once |
+| `find [path ...] [expression]` | [list the files below a directory](#find), all of them or those that pass some tests |
 | `ln [-fs] file name` | make a link; `-s` a symbolic one, `-f` replacing what is there |
 | `ls [-adl] [file ...]` | list, one name to a line: `-a` with names that start with a dot, `-d` a directory itself, `-l` with permissions, size and time |
 | `mkdir [-p] directory ...` | create directories; `-p` with those above, and without complaint if they exist |
+| `mktemp [-d] [-t prefix \| template]` | create an empty file that only you can read, or with `-d` a directory, and print its name. It gets a new name in `$TMPDIR`, or in `/tmp`; `-t` chooses how that starts. A template such as `work.XXXXXX` is a name in the current directory in which the `X` at the end, three or more, are replaced |
 | `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete |
+| `readlink [-fn] path ...` | print where a symbolic link leads, and fail if it is not one; `-f` prints what `realpath` does, but the last part of the path may be missing, `-n` leaves out the last new line |
+| `realpath [path ...]` | the absolute name of a file that exists, without symbolic links, `.` and `..` |
 | `rm [-fr] file ...` | delete, without asking: `-r` (or `-R`) directories and all that is in them, `-f` no complaint about missing files |
 | `rmdir directory ...` | delete empty directories |
 | `touch [-c] file ...` | set the time to now, and create the file if it is missing unless `-c` is given |
@@ -722,6 +741,105 @@ an error. Write `tr a-z A-Z`.
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
 | `which name ...` | print the names that are commands or functions, and the files of scripts |
+| `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
+
+### find
+
+`find` prints the names of all files and directories below the paths, or below
+the current directory, sorted within each directory. An expression selects some
+of them:
+
+| Expression | Selects |
+|---|---|
+| `-name pattern`, `-iname pattern` | names that match the [pattern](#file-name-patterns), in which `*` also matches a leading dot; `-iname` ignores case. Quote the pattern |
+| `-path pattern` | the same for the whole path, in which `*` also matches a `/` |
+| `-type letter` | `f` files, `d` directories, `l` symbolic links, `p` FIFOs, `s` sockets, `b` and `c` devices |
+| `-size n` | files of `n` blocks of 512 bytes, rounded up; or of exactly `n` bytes, KB, MB or GB with a `c`, `k`, `M` or `G` after the number |
+| `-mtime n` | files changed `n` whole days ago |
+| `-newer file` | files changed later than `file` |
+| `-maxdepth n`, `-mindepth n` | nothing more than `n`, or less than `n`, directories down; this holds for the whole expression |
+| `-prune` | everything, but does not go into the directory |
+| `-print`, `-print0` | everything, and prints it, `-print0` with a NUL at the end instead of a new line. Without either, what the whole expression selects is printed |
+| `! a`, `a b`, `a -o b`, `( a )` | not `a`; both; one of them; `a` first. The parentheses need quotes |
+
+`+n` is more than `n`, and `-n` less. `find` does not follow symbolic links. It
+has no `-exec` and no `-delete`: pass the names to `xargs`.
+
+```sh
+mkdir -p src/old
+touch src/a.go 'src/b c.go' src/old/d.go
+find src -name old -prune -o -name '*.go' -print
+find src -name '*.go' -print0 | xargs -0 rm
+find src
+```
+
+prints
+
+```text
+src/a.go
+src/b c.go
+src
+src/old
+```
+
+### sed
+
+`sed` runs its script on each line and then prints the line, unless `-n` is
+given or the script starts with `#n`. It has these commands, separated by `;`
+or new lines:
+
+| Command | What it does |
+|---|---|
+| `s/pattern/text/flags` | replace the first match; flags: `g` all of them, a number the match with that number (with `g`, from that one on), `i` or `I` ignore case, `p` print the line if anything was replaced |
+| `y/abc/xyz/` | replace each `a` with `x`, each `b` with `y`, and so on |
+| `p`, `d` | print the line; drop it and go on to the next |
+| `=` | print the number of the line |
+| `q` | print the line, and stop reading |
+| `{ ... }` | a group of commands |
+| `# ...` | a comment, to the end of the line |
+
+A command applies to every line, or to those an address in front of it
+selects: a number, `$` for the last line, `/pattern/` or `/pattern/I`, or two of
+these with a comma between them for a range. A `!` after the address selects the
+other lines. The files count as one text.
+
+```sh
+printf '%s\n' '# colors' 'red=1' 'green = 2' '' '[end]' 'blue=3' >conf
+sed -e '/^#/d; /^$/d' -e 's/ *= */: /' conf
+sed -n '/red/,/^$/{=;p;}' conf
+sed -nE '$s/([a-z]+)=(.*)/\2 is "&"/p' conf
+```
+
+prints
+
+```text
+red: 1
+green: 2
+[end]
+blue: 3
+2
+red=1
+3
+green = 2
+4
+
+3 is "blue=3"
+```
+
+Any character can take the place of the `/` in `s` and `y`, and in an address
+after a `\`: `s|/usr/bin|/bin|`, `\|/usr|d`. In the text `&` is the match and
+`\1` to `\9` its groups. `\n` is a new line, `\t` a tab and `\r` a carriage
+return, in the text as in patterns: `s/\r$//` turns a file from Windows into a
+plain one. An empty pattern stands for the last one used.
+
+The patterns are not those of `grep` but the basic ones of POSIX: `\(ab\)`,
+`a\{2\}`, `a\+`, `a\?` and `a\|b` need the backslash, and without it these
+characters stand for themselves. With `-E` it is the other way around.
+
+There is no `-i`. Write to another file, then rename that:
+`sed s/a/b/ f >f.new && mv f.new f`. The other commands of `sed` (`a b c D G g H
+h i l N n P r t w x`), `-f`, back-references such as `\1` in a pattern, and
+escapes such as `\w`, `\b` and `\U` do not exist either. Each gives an error.
 
 ### sh
 
@@ -771,12 +889,12 @@ These parts of ksh do not exist in smsh:
 
 | ksh | In smsh |
 |---|---|
-| any program: `sed`, `awk`, `find`, `vi` ... | "command not found", status 127 |
+| any program: `awk`, `git`, `vi` ... | "command not found", status 127 |
 | `[[ a = b ]]` | `[ a = b ]`, or `case` to match a pattern |
 | `((n++))`, `let` | `n=$((n + 1))` |
 | `for ((i = 0; i < 3; i++))` | `for i in $(seq 0 2)` |
 | arrays, `x+=text` | none; `x=${x}text` |
-| `${x/a/b}`, `${x:1:2}` | none; `tr` and `cut` cover some cases |
+| `${x/a/b}`, `${x:1:2}` | none; `sed` and `cut` do the same |
 | `{a,b}`, `$'\t'`, `<<<`, `<( )`, `&>`, `\|&` | none |
 | `2 ** 3`, fractions | none |
 | `select`, `print`, `alias`, `time`, `jobs` | none; use `echo` or `printf` for `print` |
