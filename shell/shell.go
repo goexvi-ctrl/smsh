@@ -122,6 +122,16 @@ func (s *Shell) unsetVar(name string) {
 	delete(s.exported, name)
 }
 
+// restoreVar puts a variable back as it was when sv was saved.
+func (s *Shell) restoreVar(name string, sv savedVar) {
+	if sv.exists {
+		s.vars[name] = sv.val
+		s.exported[name] = sv.exported
+	} else {
+		s.unsetVar(name)
+	}
+}
+
 // ifs returns the field-splitting characters.
 func (s *Shell) ifs() string {
 	if v, ok := s.vars["IFS"]; ok {
@@ -208,8 +218,11 @@ func (s *Shell) runExitTrap(sio *IO) {
 	delete(s.traps, "EXIT")
 	if prog, err := parseScript(cmd); err == nil {
 		saved := s.status
-		_ = s.runList(prog, sio)
+		err := s.runList(prog, sio)
 		s.status = saved
+		if ee, ok := err.(exitErr); ok {
+			s.status = ee.code // an exit in the trap has the last word
+		}
 	}
 }
 

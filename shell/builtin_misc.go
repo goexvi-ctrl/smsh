@@ -82,10 +82,16 @@ func biEnv(s *Shell, sio *IO, args []string) int {
 		}
 		break
 	}
+	for _, t := range temps {
+		old, ok := s.vars[t.Name]
+		sv := savedVar{old, ok, s.exported[t.Name]}
+		defer s.restoreVar(t.Name, sv)
+		s.Export(t.Name, t.Value.Raw)
+	}
 	if len(args) == 0 {
 		names := make([]string, 0)
-		for n := range s.exported {
-			if _, ok := s.vars[n]; ok {
+		for n, on := range s.exported {
+			if _, ok := s.vars[n]; ok && on {
 				names = append(names, n)
 			}
 		}
@@ -97,29 +103,10 @@ func biEnv(s *Shell, sio *IO, args []string) int {
 	}
 	b := builtinTab[args[0]]
 	if b == nil {
-		return errf(sio, "env", "%s: command not found (external commands are disabled)", args[0])
+		errf(sio, "env", "%s: command not found (external commands are disabled)", args[0])
+		return 127
 	}
-	var saved []struct {
-		name string
-		sv   savedVar
-	}
-	for _, t := range temps {
-		old, ok := s.vars[t.Name]
-		saved = append(saved, struct {
-			name string
-			sv   savedVar
-		}{t.Name, savedVar{old, ok, s.exported[t.Name]}})
-		s.setVar(t.Name, t.Value.Raw)
-	}
-	st := b.fn(s, sio, args[1:])
-	for i := len(saved) - 1; i >= 0; i-- {
-		if saved[i].sv.exists {
-			s.vars[saved[i].name] = saved[i].sv.val
-		} else {
-			delete(s.vars, saved[i].name)
-		}
-	}
-	return st
+	return b.fn(s, sio, args[1:])
 }
 
 func biDate(s *Shell, sio *IO, args []string) int {

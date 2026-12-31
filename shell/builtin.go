@@ -423,8 +423,8 @@ func biExport(s *Shell, sio *IO, args []string) int {
 	}
 	if opts.Print || len(rest) == 0 {
 		names := make([]string, 0)
-		for n := range s.exported {
-			if _, ok := s.vars[n]; ok {
+		for n, on := range s.exported {
+			if _, ok := s.vars[n]; ok && on {
 				names = append(names, n)
 			}
 		}

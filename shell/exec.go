@@ -247,25 +247,9 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 			if !c.Sub {
 				return s.runList(c.Body, nio)
 			}
-			cl := s.clone()
-			savedWD, _ := os.Getwd()
-			err := cl.runList(c.Body, nio)
-			if wd, _ := os.Getwd(); wd != savedWD && savedWD != "" {
-				_ = os.Chdir(savedWD)
-			}
-			s.status = cl.status
-			if err != nil {
-				if ee, ok := err.(exitErr); ok {
-					s.status = ee.code
-					return nil
-				}
-				switch err.(type) {
-				case breakErr, continueErr, returnErr:
-					return nil
-				}
-				return err
-			}
-			return nil
+			status, err := s.subshell(c.Body, nio)
+			s.status = status
+			return err
 		})
 	case *FuncDef:
 		s.funcs[c.Name] = c
@@ -380,15 +364,11 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 			name string
 			sv   savedVar
 		}{a.name, savedVar{old, ok, s.exported[a.name]}})
-		s.setVar(a.name, a.val)
+		s.Export(a.name, a.val) // for sh and env
 	}
 	restore := func() {
 		for i := len(saved) - 1; i >= 0; i-- {
-			if saved[i].sv.exists {
-				s.vars[saved[i].name] = saved[i].sv.val
-			} else {
-				delete(s.vars, saved[i].name)
-			}
+			s.restoreVar(saved[i].name, saved[i].sv)
 		}
 	}
 
@@ -445,12 +425,7 @@ func (s *Shell) callFunc(fn *FuncDef, args []string, sio *IO) error {
 	fr := s.frames[len(s.frames)-1]
 	s.frames = s.frames[:len(s.frames)-1]
 	for name, sv := range fr {
-		if sv.exists {
-			s.vars[name] = sv.val
-			s.exported[name] = sv.exported
-		} else {
-			s.unsetVar(name)
-		}
+		s.restoreVar(name, sv)
 	}
 	s.params = oldParams
 	if re, ok := err.(returnErr); ok {
@@ -598,6 +573,33 @@ func getWriter(nio *IO, fd int) (io.Writer, error) {
 	return nil, fmt.Errorf("fd %d not supported", fd)
 }
 
+// subshell runs body in a copy of the shell, with the EXIT trap body sets if
+// it sets one, and returns its status. Nothing body does changes s, and the
+// working directory, which belongs to the process, is put back.
+func (s *Shell) subshell(body *List, sio *IO) (int, error) {
+	cl := s.clone()
+	if wd, err := os.Getwd(); err == nil {
+		defer restoreDir(wd)
+	}
+	err := cl.runList(body, sio)
+	switch e := err.(type) {
+	case nil, breakErr, continueErr, returnErr:
+	case exitErr:
+		cl.status = e.code
+	default:
+		return cl.status, err
+	}
+	cl.runExitTrap(sio)
+	return cl.status, nil
+}
+
+// restoreDir returns the process to the directory wd if it has left it.
+func restoreDir(wd string) {
+	if now, err := os.Getwd(); err != nil || now != wd {
+		_ = os.Chdir(wd)
+	}
+}
+
 // commandSubst runs src in a subshell and returns its captured output.
 func (s *Shell) commandSubst(src string, sio *IO) (string, error) {
 	prog, err := parseScript(src)
@@ -607,21 +609,12 @@ func (s *Shell) commandSubst(src string, sio *IO) (string, error) {
 		}
 		return "", fmt.Errorf("command substitution: %v", err)
 	}
-	sub := s.clone()
 	var buf strings.Builder
 	cio := &IO{in: sio.in, out: &buf, err: sio.err}
-	rerr := sub.runList(prog, cio)
-	if rerr != nil {
-		if ee, ok := rerr.(exitErr); ok {
-			sub.status = ee.code
-		} else if _, ok := rerr.(breakErr); !ok {
-			if _, ok := rerr.(continueErr); !ok {
-				if _, ok := rerr.(returnErr); !ok {
-					return "", rerr
-				}
-			}
-		}
+	status, err := s.subshell(prog, cio)
+	if err != nil {
+		return "", err
 	}
-	s.substStatus = sub.status
+	s.substStatus = status
 	return strings.TrimRight(buf.String(), "\n"), nil
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 )
 
 func init() {
@@ -12,31 +11,91 @@ func init() {
 	reg("smsh", "run a shell script from stdin, -c, or a file", biSh)
 }
 
-// biSh is the "sh"/"smsh" builtin. Like a real sh it runs a script: from the
-// -c argument, from a named file, or -- with no arguments -- from its standard
-// input. The no-argument form is what makes vi's "!Gsh" work: the filter feeds
-// the buffer lines to sh's stdin, sh runs them, and the output replaces the
-// lines. The script runs in a nested shell so it cannot disturb the caller's
-// state, with its own empty stdin (the script text was the stdin).
-func biSh(_ *Shell, sio *IO, args []string) int {
-	var script string
+// biSh is the "sh"/"smsh" builtin. Like a real sh it runs a script:
+//
+//	sh [-efux] -c command [name [argument ...]]
+//	sh [-efux] file [argument ...]
+//	sh [-efux] [-s [argument ...]]
+//
+// The last form reads the script from standard input, and is what makes vi's
+// "!Gsh" work: the filter feeds the buffer lines to sh's stdin, sh runs them,
+// and the output replaces the lines. All of the input is the script then, so
+// the commands in it have none to read.
+//
+// The script runs in a shell of its own, which has the caller's exported
+// variables and nothing else of it, and cannot change the caller.
+func biSh(s *Shell, sio *IO, args []string) int {
+	var o Options
+	command, stdin := false, false
+	for len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' {
+		arg := args[0]
+		args = args[1:]
+		if arg == "--" {
+			break
+		}
+		for _, c := range arg[1:] {
+			switch c {
+			case 'c':
+				command = true
+			case 's':
+				stdin = true
+			case 'e':
+				o.Errexit = true
+			case 'f':
+				o.Noglob = true
+			case 'u':
+				o.Nounset = true
+			case 'x':
+				o.Xtrace = true
+			default:
+				fmt.Fprintf(sio.err, "sh: unknown option -%c\n", c)
+				return 2
+			}
+		}
+	}
+
+	name, script, in := "sh", "", sio.in
 	switch {
-	case len(args) >= 1 && args[0] == "-c":
-		script = strings.Join(args[1:], " ")
-	case len(args) >= 1:
-		data, err := os.ReadFile(args[0])
+	case command:
+		if len(args) == 0 {
+			fmt.Fprintln(sio.err, "sh: -c: option requires an argument")
+			return 2
+		}
+		script, args = args[0], args[1:]
+		if len(args) > 0 {
+			name, args = args[0], args[1:]
+		}
+	case len(args) > 0 && !stdin:
+		data, err := readFileString(args[0])
 		if err != nil {
-			fmt.Fprintf(sio.err, "sh: %s: %v\n", args[0], err)
+			fmt.Fprintf(sio.err, "sh: %s: %s\n", args[0], pathErr(err))
 			return 127
 		}
-		script = string(data)
+		name, script, args = args[0], data, args[1:]
 	default:
 		data, err := io.ReadAll(sio.in)
 		if err != nil {
 			fmt.Fprintf(sio.err, "sh: %v\n", err)
 			return 1
 		}
-		script = string(data)
+		script, in = string(data), nil
 	}
-	return New().Run(script, NewIO(nil, sio.out, sio.err))
+
+	sub := New()
+	sub.vars, sub.exported = map[string]string{}, map[string]bool{}
+	for n, on := range s.exported {
+		if v, ok := s.vars[n]; ok && on {
+			sub.Export(n, v)
+		}
+	}
+	if wd, err := os.Getwd(); err == nil {
+		sub.setVar("PWD", wd)
+		defer restoreDir(wd)
+	}
+	sub.SetOptions(o)
+	sub.SetArgs(name, args...)
+	nio := NewIO(in, sio.out, sio.err)
+	sub.Run(script, nio)
+	sub.runExitTrap(nio)
+	return sub.status
 }
