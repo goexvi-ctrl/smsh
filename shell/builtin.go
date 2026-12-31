@@ -103,7 +103,7 @@ done:
 	out := strings.Join(args, " ")
 	stop := false
 	if escapes {
-		out, stop = expandEscapes(out)
+		out, stop = expandEscapes(out, false)
 	}
 	if newline && !stop {
 		out += "\n"
@@ -112,63 +112,66 @@ done:
 	return 0
 }
 
-// expandEscapes processes backslash escapes for echo -e and printf %b.
+// expandEscapes processes backslash escapes for echo -e and, with plain, for
+// printf %b, where an octal number need not begin with a 0.
 // The bool result is true if \c was seen (suppress further output).
-func expandEscapes(s string) (string, bool) {
+func expandEscapes(s string, plain bool) (string, bool) {
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] != '\\' || i+1 >= len(s) {
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
 			b.WriteByte(s[i])
+			i++
 			continue
 		}
-		i++
-		switch s[i] {
-		case 'n':
-			b.WriteByte('\n')
-		case 't':
-			b.WriteByte('\t')
-		case 'r':
-			b.WriteByte('\r')
-		case 'a':
-			b.WriteByte(7)
-		case 'b':
-			b.WriteByte(8)
-		case 'f':
-			b.WriteByte(12)
-		case 'v':
-			b.WriteByte(11)
-		case 'e':
-			b.WriteByte(27)
-		case '\\':
-			b.WriteByte('\\')
-		case 'c':
+		text, n, stop := unescape(s[i:], true, plain)
+		if stop {
 			return b.String(), true
-		case '0':
-			n, ln := 0, 0
-			for i+1 < len(s) && ln < 3 && s[i+1] >= '0' && s[i+1] <= '7' {
-				n = n*8 + int(s[i+1]-'0')
-				i++
-				ln++
-			}
-			b.WriteByte(byte(n))
-		case 'x':
-			n, ln := 0, 0
-			for i+1 < len(s) && ln < 2 && isHex(s[i+1]) {
-				n = n*16 + hexVal(s[i+1])
-				i++
-				ln++
-			}
-			if ln > 0 {
-				b.WriteByte(byte(n))
-			} else {
-				b.WriteString(`\x`)
-			}
-		default:
-			b.WriteByte('\\')
-			b.WriteByte(s[i])
 		}
+		b.WriteString(text)
+		i += n
 	}
 	return b.String(), false
+}
+
+// unescape expands the escape that s begins with, and returns its length too.
+// One it does not know stays as it is. stop is true for \c.
+//
+// Octal numbers are written in two ways: with zero, as \0 and up to three
+// digits more, and with plain, as one to three digits. In the format of printf
+// \0101 is \010 and a 1, but for %b it is an A.
+func unescape(s string, zero, plain bool) (text string, n int, stop bool) {
+	if len(s) < 2 {
+		return s, len(s), false
+	}
+	c := s[1]
+	if i := strings.IndexByte(`abefnrtv\`, c); i >= 0 {
+		return "\a\b\x1b\f\n\r\t\v\\"[i : i+1], 2, false
+	}
+	switch {
+	case c == 'c':
+		return "", 2, true
+	case c == 'x':
+		v, n := 0, 2
+		for n < len(s) && n < 4 && isHex(s[n]) {
+			v = v*16 + hexVal(s[n])
+			n++
+		}
+		if n > 2 {
+			return string([]byte{byte(v)}), n, false
+		}
+	case c == '0' || plain && '1' <= c && c <= '7':
+		end := 4
+		if zero && c == '0' {
+			end = 5
+		}
+		v, n := 0, 1
+		for n < len(s) && n < end && '0' <= s[n] && s[n] <= '7' {
+			v = v*8 + int(s[n]-'0')
+			n++
+		}
+		return string([]byte{byte(v)}), n, false
+	}
+	return s[:2], 2, false
 }
 
 func isHex(c byte) bool {
@@ -219,12 +222,12 @@ func formatOnce(format string, args []string) (int, string) {
 	for i < len(format) {
 		c := format[i]
 		if c == '\\' && i+1 < len(format) {
-			seg, stop := expandEscapes(format[i : i+2])
+			seg, n, stop := unescape(format[i:], false, true)
 			b.WriteString(seg)
 			if stop {
 				return ai, b.String()
 			}
-			i += 2
+			i += n
 			continue
 		}
 		if c != '%' {
@@ -278,7 +281,7 @@ func formatOnce(format string, args []string) (int, string) {
 				b.WriteByte(arg[0])
 			}
 		case 'b':
-			seg, stop := expandEscapes(arg)
+			seg, stop := expandEscapes(arg, true)
 			b.WriteString(seg)
 			if stop {
 				return ai, b.String()

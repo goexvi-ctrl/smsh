@@ -364,9 +364,9 @@ func expandTrSet(set string) []byte {
 	for i := 0; i < len(set); i++ {
 		c := set[i]
 		if c == '\\' && i+1 < len(set) {
-			s, _ := expandEscapes(set[i : i+2])
+			s, n, _ := unescape(set[i:], false, true)
 			out = append(out, s...)
-			i++
+			i += n - 1
 			continue
 		}
 		if i+2 < len(set) && set[i+1] == '-' && set[i+2] >= c {
