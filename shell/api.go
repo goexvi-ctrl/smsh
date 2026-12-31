@@ -1,6 +1,8 @@
 // Package shell implements a small ksh-like shell in which every command is
 // a builtin. It can open, read, and write files, but it never executes an
-// external program: there is no call to exec anywhere in the package.
+// external program: there is no call to exec anywhere in the package. A command
+// that is not a builtin can be a shell script in a directory of $PATH, which the
+// shell runs itself.
 //
 // A shell is created with New, given a set of streams with NewIO or StdIO,
 // and driven with Run, RunFile, or REPL:

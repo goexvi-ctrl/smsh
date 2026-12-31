@@ -81,6 +81,14 @@ func New() *Shell {
 			}
 		}
 	}
+	if _, ok := s.vars["PATH"]; !ok {
+		// An app may have none.
+		path := "."
+		if home := s.vars["HOME"]; home != "" {
+			path = home + "/bin:."
+		}
+		s.Export("PATH", path)
+	}
 	if wd, err := os.Getwd(); err == nil {
 		s.vars["PWD"] = wd
 	}

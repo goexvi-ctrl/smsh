@@ -72,7 +72,7 @@ func init() {
 	reg("test", "evaluate a conditional expression", biTest)
 	reg("[", "evaluate a conditional expression", biBracket)
 	reg("type", "describe a command name", biType)
-	reg("command", "run a builtin, bypassing functions", biCommand)
+	reg("command", "run a builtin or a script, bypassing functions", biCommand)
 	reg("exec", "apply redirections to the shell (no external exec)", biExec)
 	reg("trap", "set the EXIT trap", biTrap)
 	reg("wait", "wait for background jobs", biWait)
@@ -657,6 +657,8 @@ func biType(s *Shell, sio *IO, args []string) int {
 			fmt.Fprintf(sio.out, "%s is a function\n", name)
 		case builtinTab[name] != nil:
 			fmt.Fprintf(sio.out, "%s is a shell builtin\n", name)
+		case s.which(name) != "":
+			fmt.Fprintf(sio.out, "%s is %s\n", name, s.which(name))
 		default:
 			fmt.Fprintf(sio.err, "%s: not found\n", name)
 			status = 1
@@ -677,8 +679,8 @@ func biCommand(s *Shell, sio *IO, args []string) int {
 	if opts.Verbose {
 		status := 0
 		for _, name := range rest {
-			if s.funcs[name] != nil || builtinTab[name] != nil {
-				fmt.Fprintln(sio.out, name)
+			if where := s.which(name); where != "" {
+				fmt.Fprintln(sio.out, where)
 			} else {
 				status = 1
 			}
@@ -691,7 +693,10 @@ func biCommand(s *Shell, sio *IO, args []string) int {
 	if b := builtinTab[rest[0]]; b != nil {
 		return b.fn(s, sio, rest[1:])
 	}
-	return errf(sio, "command", "%s: command not found (external commands are disabled)", rest[0])
+	if err := s.runUnknown("command", rest[0], rest[1:], sio); err != nil {
+		panic(err)
+	}
+	return s.status
 }
 
 func biExec(s *Shell, sio *IO, args []string) int {

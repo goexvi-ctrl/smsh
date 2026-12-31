@@ -104,7 +104,9 @@ all of it, with examples, and lists the differences from ksh.
 
 ## Deliberate limits
 
-- **No exec, ever.** Unknown commands fail with status 127. `exec` with
+- **No exec, ever.** A command that is not built in can only be a shell script
+  in a directory of `$PATH`, which smsh runs itself; any other fails with status
+  127. `exec` with
   arguments is refused; `exec` with only redirections works.
 - `grep` patterns are Go/extended regexps (no BRE mode).
 - File-descriptor redirection is limited to fds 0, 1, 2.
@@ -119,6 +121,7 @@ all of it, with examples, and lists the differences from ksh.
     main.go                entry point, -c / script / interactive REPL
     terminal.go            ^C at the terminal
     shell/api.go           the exported API (New, IO, Run, REPL, ...)
+    shell/script.go        scripts found along $PATH
     shell/context.go       working directory, context and interrupt
     shell/lex.go           tokenizer (quotes, operators, heredocs)
     shell/parse.go         recursive-descent parser -> AST (ast.go)

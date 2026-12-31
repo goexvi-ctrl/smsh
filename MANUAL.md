@@ -15,6 +15,7 @@ the options that each one has.
    [`while` and `until`](#while-and-until),
    [`break` and `continue`](#break-and-continue)
 *  [Functions](#functions)
+*  [Scripts as commands](#scripts-as-commands)
 *  [Quoting](#quoting)
 *  [Variables](#variables)
 *  [Arithmetic](#arithmetic)
@@ -357,6 +358,45 @@ prints
 A function with the name of a builtin command replaces it. `command name`
 runs the builtin. `unset -f name` removes a function.
 
+## Scripts as commands
+
+A shell script can be run by its name. When a command is neither a function
+nor a builtin, smsh looks in each directory of `PATH` for a file with that
+name, and then for one with `.sh` added. The first that is a shell script runs.
+
+```sh
+mkdir tools
+cat > tools/greet.sh <<'END'
+#!/bin/sh
+echo "Hello, ${1:-you}."
+END
+PATH=$PATH:tools
+greet Ann
+type greet
+```
+
+prints
+
+```text
+Hello, Ann.
+greet is tools/greet.sh
+```
+
+The file has to start with `#!` and the name of a shell, as in `#!/bin/sh` or
+`#!/usr/bin/env bash`; a line with only `#!` will do. Whichever shell it names,
+smsh runs it. The file does not have to be executable.
+
+`PATH` is a list of directories separated by colons. smsh takes over the one
+from its environment, or else starts with `$HOME/bin:.`, your own `bin` and the
+current directory. A name with a slash, such as `./greet` or `tools/greet`, is
+used as it is, without `PATH`.
+
+The script runs in this shell, as with `.`: the variables and functions it
+sets, and the directory it changes to, are still there afterwards. `exit`
+ends only the script. Its arguments, the options it sets and its EXIT trap are
+its own too. To keep a script from changing anything, run it with
+[`sh`](#sh) or in `( )`.
+
 ## Quoting
 
 | Form | Meaning |
@@ -433,6 +473,7 @@ These are set by the shell:
 | `$-` | the shell options in effect |
 | `$$` | the process number, in GoVi that of the app |
 | `$RANDOM` | a random number below 32768 |
+| `$PATH` | where to look for [scripts](#scripts-as-commands) |
 | `$PWD`, `$OLDPWD` | the current directory, and the one before the last `cd` |
 
 `set -- a b c` replaces the arguments, and `shift` drops the first.
@@ -582,7 +623,7 @@ the file names.
 | `. file [argument ...]`, `source` | run a script in this shell, so that what it sets stays set |
 | `break`, `continue` | [leave a loop, or start its next round](#break-and-continue) |
 | `cd [directory]` | change the current directory; `cd` alone goes home, `cd -` goes back |
-| `command name` | run the builtin even if a function has its name; `-v` prints the name if it exists |
+| `command name` | run the builtin or the script even if a function has its name; `-v` prints the name, or the file of the script, if it exists |
 | `echo [-n] [-e] ...` | print the arguments; `-n` without a new line, `-e` with escapes such as `\t` |
 | `eval ...` | run the arguments as a command line |
 | `exec` | [redirect the rest of the script](#redirection); it cannot run a program |
@@ -601,7 +642,7 @@ the file names.
 | `shift [n]` | drop the first `n` arguments |
 | `test`, `[` | [compare strings, numbers and files](#tests) |
 | `trap` | [run commands at the end](#shell-options-and-traps); alone, list the traps |
-| `type name` | say whether a name is a function or a builtin |
+| `type name` | say whether a name is a function, a builtin or a script |
 | `umask [mode]` | show or set the permissions that new files do not get, in octal |
 | `unset [-v] [-f] name` | remove a variable or a function |
 | `wait` | wait for the commands started with `&` |
@@ -653,10 +694,10 @@ an error. Write `tr a-z A-Z`.
 | Command | What it does |
 |---|---|
 | `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
-| `env [name=value ...] [command]` | run a builtin command with these variables, or list the exported ones |
+| `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
-| `which name ...` | print the names that are commands or functions |
+| `which name ...` | print the names that are commands or functions, and the files of scripts |
 
 ### sh
 
@@ -667,8 +708,8 @@ an error. Write `tr a-z A-Z`.
 `sh` runs a script in a new shell, which gets the exported variables and none
 of the functions. Nothing the script does to its variables or its current
 directory affects the shell that called it. A script always runs in smsh,
-whatever its `#!` line says. Typing its path alone (`./script`) does not run
-it; `sh script` does.
+whatever its `#!` line says. With `sh` it needs no such line. `sh` does not
+look for the script along `PATH`.
 
 The last form reads the script from standard input. The commands in such a
 script have no input of their own, so a `read` in it fails.
@@ -727,6 +768,8 @@ These behave differently:
 *  `readonly` does not protect a variable.
 *  `typeset` ignores its options and works only in a function.
 *  `echo` expands escapes such as `\t` only with `-e`.
+*  A [script run by its name](#scripts-as-commands) runs in the shell itself, so
+   its variables stay set. ksh runs it in a process of its own.
 *  A file named to `.` is looked for in the current directory. There is no
    search along `PATH`.
 *  Every background command shares the process, so `$!` is always 0 and there

@@ -109,8 +109,10 @@ func biEnv(s *Shell, sio *IO, args []string) int {
 	}
 	b := builtinTab[args[0]]
 	if b == nil {
-		errf(sio, "env", "%s: command not found (external commands are disabled)", args[0])
-		return 127
+		if err := s.runUnknown("env", args[0], args[1:], sio); err != nil {
+			panic(err)
+		}
+		return s.status
 	}
 	return b.fn(s, sio, args[1:])
 }
@@ -202,8 +204,8 @@ func biDate(s *Shell, sio *IO, args []string) int {
 func biWhich(s *Shell, sio *IO, args []string) int {
 	status := 0
 	for _, name := range args {
-		if s.funcs[name] != nil || builtinTab[name] != nil {
-			fmt.Fprintln(sio.out, name)
+		if where := s.which(name); where != "" {
+			fmt.Fprintln(sio.out, where)
 		} else {
 			status = 1
 		}

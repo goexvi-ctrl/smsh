@@ -432,8 +432,7 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 		case builtinTab[name] != nil:
 			s.status = builtinTab[name].fn(s, s.stoppable(nio), args)
 		default:
-			fmt.Fprintf(nio.err, "%s: %s: command not found (external commands are disabled)\n", s.name0, name)
-			s.status = 127
+			cmdErr = s.runUnknown(s.name0, name, args, nio)
 		}
 	}()
 
