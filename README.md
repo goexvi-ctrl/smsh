@@ -75,6 +75,8 @@ Main entry points:
     sh.Interrupt()                    stop the running command, as ^C does
     sh.SetTerminal(t)                 a screen and a keyboard, for more and ls
     shell.RegisterFolders(f)          the command addfolder, for iOS
+    shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
+    shell.RegisterOpener(o)           the command open, for iOS
 
 The rest of this section is for an app, such as an editor or a terminal, that
 gives its users a shell.
@@ -398,6 +400,28 @@ it.
 The dialog opens where the user last was.  An app cannot choose the place: iOS
 ignores `directoryURL` for a folder that the app has no access to yet.
 
+### The clipboard, files and links
+
+`pbcopy`, `pbpaste` and `open` are programs on a Mac, which the shell cannot start.
+For an app on iOS they can be builtins. As with `addfolder`, each exists only if the
+app registers its side before the first shell.
+
+`shell.RegisterClipboard(c)` adds `pbcopy` and `pbpaste`. `c` has two methods,
+`Copy(ctx, text)` and `Paste(ctx)`, which may take as long as the user needs to allow
+it, but should stop when `ctx` is done.
+
+`shell.RegisterOpener(o)` adds `open`. `o` has the method `Open(ctx, items)`, which
+shows files and opens links. Each item has the name as it was typed, and the path of
+the file or else the link. Which files you can show, and how, is up to you. `ctx` is as
+for `addfolder`, and tells you the window. Return when everything is on the
+screen, or will be without more from the shell. An error has a line for each item that you could not show.
+
+In Swift, `ShellClipboard` does all of the clipboard, once you have called its `start()`
+at launch, and `ShellLink.open` opens a link.
+They are in
+[swift/ClipboardAndLinks.swift](swift/ClipboardAndLinks.swift), which is part of the
+same Swift package, the module `AddedFolders`.
+
 ### Several shells
 
 A process can have any number of shells, each in a goroutine of its own and with
@@ -477,4 +501,5 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
-    swift/                 the app's side of addfolder, for iOS (Package.swift)
+    swift/                 the app's side of addfolder, pbcopy, pbpaste and open,
+                           for iOS (Package.swift)

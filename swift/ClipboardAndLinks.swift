@@ -3,13 +3,34 @@
 #if os(iOS)
 import UIKit
 
-/// The clipboard, for pbcopy and pbpaste. Call it from any thread but the main
-/// one, for which it waits.
+/// The clipboard, for pbcopy and pbpaste. Any thread can call it, and it never waits
+/// for the main one, which may itself be waiting for the command.
 public enum ShellClipboard {
     public struct Problem: LocalizedError {
         public let message: String
         public var errorDescription: String? { message }
     }
+
+    private static let lock = NSLock()
+    private static var away = false // under `lock`
+    @MainActor private static var started = false
+
+    /// Once, before the first shell: from here on it is known whether the app is on
+    /// the screen.
+    @MainActor
+    public static func start() {
+        guard !started else { return }
+        started = true
+        set(away: UIApplication.shared.applicationState == .background)
+        // Kept for as long as the app runs.
+        for (name, away) in [(UIApplication.didEnterBackgroundNotification, true),
+                             (UIApplication.willEnterForegroundNotification, false)] {
+            _ = NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: nil) { _ in set(away: away) }
+        }
+    }
+
+    private static func set(away now: Bool) { lock.withLock { away = now } }
 
     public static func copy(_ text: String) throws {
         try checkOnScreen()
@@ -32,10 +53,7 @@ public enum ShellClipboard {
     /// In the background an app finds the clipboard empty, which would look like
     /// an answer.
     private static func checkOnScreen() throws {
-        let away = DispatchQueue.main.sync {
-            UIApplication.shared.applicationState == .background
-        }
-        if away {
+        if lock.withLock({ away }) {
             throw Problem(message: "the app is not on the screen, and has no access to the clipboard")
         }
     }

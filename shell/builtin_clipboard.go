@@ -8,13 +8,14 @@ import (
 
 // A Clipboard is that of the system, for a host in which the shell has no other
 // way to it. Its methods are called from goroutines of the shell's, and may wait
-// for the user, who may have to allow the access: ^C ends the command, and not the
-// method, whose result is then dropped.
+// for the user, who may have to allow the access. They should return when ctx is
+// done, and then change nothing: the command has ended, and does not wait for them.
+// ctx is, or comes from, the one that the host gave to SetContext.
 type Clipboard interface {
 	// Copy replaces what is on the clipboard with text, which is UTF-8.
-	Copy(text string) error
+	Copy(ctx context.Context, text string) error
 	// Paste returns the text that is on the clipboard, or "" if there is none.
-	Paste() (string, error)
+	Paste(ctx context.Context) (string, error)
 }
 
 // clipboardLimit is how many bytes pbcopy takes. It keeps everything in memory,
@@ -41,14 +42,14 @@ func RegisterClipboard(c Clipboard) {
 		case !utf8.Valid(text):
 			return errf(sio, "pbcopy", "not UTF-8 text")
 		}
-		_, err = unlessDone(s.ctx, func() (string, error) { return "", c.Copy(string(text)) })
+		_, err = unlessDone(s.ctx, func() (string, error) { return "", c.Copy(s.ctx, string(text)) })
 		return s.clipboardStatus(sio, "pbcopy", err)
 	})
 	reg("pbpaste", "print the text on the clipboard", func(s *Shell, sio *IO, args []string) int {
 		if !noArguments("pbpaste", args, sio) {
 			return 2
 		}
-		text, err := unlessDone(s.ctx, c.Paste)
+		text, err := unlessDone(s.ctx, func() (string, error) { return c.Paste(s.ctx) })
 		if err != nil {
 			return s.clipboardStatus(sio, "pbpaste", err)
 		}
@@ -79,8 +80,8 @@ func noArguments(cmd string, args []string, sio *IO) bool {
 	return ok
 }
 
-// unlessDone returns what f does, or the error of ctx once that is done, when f
-// may go on.
+// unlessDone returns what f does, or the error of ctx once that is done, even if f
+// does not look at ctx and goes on.
 func unlessDone(ctx context.Context, f func() (string, error)) (string, error) {
 	type result struct {
 		text string

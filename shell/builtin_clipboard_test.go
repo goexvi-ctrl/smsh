@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -11,16 +12,19 @@ type fakeClipboard struct {
 	text string
 	err  error
 	wait chan struct{} // closed when Paste waits for a user who does nothing
+	pane any           // what the context says of paneKey
 }
 
-func (c *fakeClipboard) Copy(text string) error {
+func (c *fakeClipboard) Copy(ctx context.Context, text string) error {
+	c.pane = ctx.Value(paneKey{})
 	if c.err == nil {
 		c.text = text
 	}
 	return c.err
 }
 
-func (c *fakeClipboard) Paste() (string, error) {
+func (c *fakeClipboard) Paste(ctx context.Context) (string, error) {
+	c.pane = ctx.Value(paneKey{})
 	if c.wait != nil {
 		close(c.wait)
 		select {}
@@ -67,6 +71,14 @@ func TestClipboard(t *testing.T) {
 	sh.Run("pbcopy", NewIO(strings.NewReader(strings.Repeat("a", clipboardLimit)), &out, &out))
 	if sh.Status() != 0 || len(c.text) != clipboardLimit {
 		t.Errorf("as much as it takes: status %d, %d bytes", sh.Status(), len(c.text))
+	}
+
+	sh.SetContext(context.WithValue(context.Background(), paneKey{}, "pane 1"))
+	for _, src := range []string{"echo a | pbcopy", "pbpaste"} {
+		c.pane = nil
+		if output(sh, src); c.pane != "pane 1" {
+			t.Errorf("%s: the context is of pane %v", src, c.pane)
+		}
 	}
 
 	c.err = errors.New("not allowed")

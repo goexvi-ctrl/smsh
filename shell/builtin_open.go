@@ -18,7 +18,7 @@ type Opened struct {
 // start a program for that.
 type Opener interface {
 	// Open shows the items, of which there is at least one, and returns when they
-	// are on the screen or cannot be. It is called from the goroutine of the shell,
+	// are on the screen, or will be without more from the shell, or cannot be. It is called from the goroutine of the shell,
 	// and returns at once when ctx is done. ctx is, or comes from, the one that the
 	// host gave to SetContext.
 	//
