@@ -317,11 +317,9 @@ func (p *pager) run() error {
 		case 'N':
 			p.search(!p.backward)
 		case 'h', 'H':
-			p.help()
-			if _, err := p.key(); err != nil {
+			if err := p.help(); err != nil {
 				return err
 			}
-			p.erasePrompt()
 			p.draw(p.top)
 		case 'q', 'Q':
 			return nil
@@ -431,13 +429,57 @@ func (p *pager) draw(top place) {
 	p.forward(p.height)
 }
 
-func (p *pager) help() {
-	p.out.WriteString(clearScreen)
-	lines := strings.Split(moreHelp, "\n")
-	for _, line := range lines[:min(len(lines), p.height)] {
-		p.out.WriteString(screenRows(line, p.width, nil)[0] + "\n")
+// help shows the list of keys, in several pages if the screen is small.
+func (p *pager) help() error {
+	rows := helpRows(p.width)
+	for len(rows) > 0 {
+		n := min(len(rows), p.height)
+		p.out.WriteString(clearScreen)
+		for _, row := range rows[:n] {
+			p.out.WriteString(row + "\n")
+		}
+		rows = rows[n:]
+		p.prompt("Press a key to go on")
+		key, err := p.key()
+		if err != nil {
+			return err
+		}
+		p.erasePrompt()
+		if key == 'q' || key == 'Q' {
+			break
+		}
 	}
-	p.prompt("Press a key to go on")
+	return nil
+}
+
+// helpRows returns moreHelp in rows of at most width columns. What a key does is
+// next to it, or if there is no room, below it.
+func helpRows(width int) []string {
+	const column = 22 // where that begins in moreHelp
+	var rows []string
+	for _, line := range strings.Split(moreHelp, "\n") {
+		row, indent := line[:column], column
+		if width < column+14 {
+			rows = append(rows, screenRows(strings.TrimRight(row, " "), width, nil)...)
+			indent = min(2, width-1)
+			row = strings.Repeat(" ", indent)
+		}
+		empty := true
+		for _, word := range strings.Fields(line[column:]) {
+			switch {
+			case empty:
+				row += word
+			case len(row)+1+len(word) <= width:
+				row += " " + word
+			default:
+				rows = append(rows, screenRows(row, width, nil)...)
+				row = strings.Repeat(" ", indent) + word
+			}
+			empty = false
+		}
+		rows = append(rows, screenRows(row, width, nil)...)
+	}
+	return rows
 }
 
 // prompt shows text in the last line.

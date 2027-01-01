@@ -76,7 +76,7 @@ func TestXargs(t *testing.T) {
 		{"xargs -n 1 return", "0 0", "", 0},
 		{"xargs -n 1 return", "1 0", "", 123},
 		{"false; xargs exit </dev/null; echo a | xargs -I x exit", "", "", 0},
-		{"xargs -n 1 eval 'while :; do break 2; done; echo'", "a b", "", 0},
+		{"xargs -n 1 eval 'while :; do break 2; done; echo'", "a b", "a\nb\n", 0},
 	} {
 		if got, status := runIn(t, tc.src, tc.in); got != tc.want || status != tc.status {
 			t.Errorf("%s of %q\n got %q, status %d\nwant %q, status %d", tc.src, tc.in, got, status, tc.want, tc.status)

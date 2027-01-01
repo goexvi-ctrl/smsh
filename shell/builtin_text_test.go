@@ -336,3 +336,41 @@ func (r *repeater) Read(p []byte) (int, error) {
 	}
 	return n, nil
 }
+
+func TestTextEdges(t *testing.T) {
+	runTable(t, []shTest{
+		{"seq to the end", "seq 9223372036854775806 9223372036854775807", "9223372036854775806\n9223372036854775807\n", 0},
+		{"seq over the end", "seq 1 4611686018427387904 9223372036854775807", "1\n4611686018427387905\n", 0},
+		{"seq down", "seq -9223372036854775807 -5 -9223372036854775808", "-9223372036854775807\n", 0},
+		{"seq all the way", "seq -9223372036854775808 9223372036854775807 9223372036854775807", "-9223372036854775808\n-1\n9223372036854775806\n", 0},
+		{"seq least step", "seq 5 -9223372036854775808 -9223372036854775808", "5\n-9223372036854775803\n", 0},
+		{"seq", "seq 1 2 6; seq 3 -1 1; seq 2 1; seq 1 -1 2; seq 4 4", "1\n3\n5\n3\n2\n1\n4\n", 0},
+
+		{"cut 0", "echo a | cut -c 0", "cut: bad range \"0\": the first is 1\n", 1},
+		{"cut -f 0-2", "echo a | cut -f 0-2", "cut: bad range \"0-2\": the first is 1\n", 1},
+		{"cut -f -0", "echo a | cut -f -0", "cut: bad range \"-0\": the first is 1\n", 1},
+		{"cut ranges", "echo abcdef | cut -c 2,4-; echo abcdef | cut -c -3", "bdef\nabc\n", 0},
+		{"cut bytes", `printf 'a\377b\303\251c\n' | cut -c 2,4`, "\xffé\n", 0},
+
+		{"head", "seq 12 | head -n 010 | tail -n 1; seq 12 | head -n 08 | tail -n 1", "10\n8\n", 0},
+		{"head 0x3", "head -n 0x3 2>/dev/null", "", 2},
+
+		{"basename", "basename ''; basename /; basename //; basename -- /a/b.c .c; basename a/", "\n/\n/\nb\na\n", 0},
+		{"dirname", "dirname ''; dirname a; dirname /; dirname /a; dirname //a; dirname a//b; dirname /a//b/; dirname -- /a/b; dirname a/",
+			".\n.\n/\n/\n/\na\n/a\n/a\n.\n", 0},
+
+		{"printf stops", `printf '%b' 'x\c' y z; printf '%s\c|' a b; printf '[%s]' a b`, "xa[a][b]", 0},
+		{"printf unsigned", "printf '%u %x %X %o\n' -1 255 -1 8", "18446744073709551615 ff FFFFFFFFFFFFFFFF 10\n", 0},
+		{"printf large", "printf '%u %x %d\n' 18446744073709551615 0xffffffffffffffff -5", "18446744073709551615 ffffffffffffffff -5\n", 0},
+		{"printf width", "printf '[%5u][%-5x][%05o]\n' 7 10 8", "[    7][a    ][00010]\n", 0},
+		{"printf not whole", "printf '%d|' 1.5 08 abc 12x; echo; printf '%x\n' 0x1g", "printf: 1.5: not a whole number\n1|printf: 08: not a whole number\n" +
+			"0|printf: abc: not a whole number\n0|printf: 12x: not a whole number\n12|\nprintf: 0x1g: not a whole number\n1\n", 1},
+		{"printf not a number", "printf '%.1f\n' 1.5x; printf '%g\n' x", "printf: 1.5x: not a number\n1.5\nprintf: x: not a number\n0\n", 1},
+		{"printf out of range", "printf '%d\n' 99999999999999999999; printf '%u\n' 18446744073709551616",
+			"printf: 99999999999999999999: number out of range\n9223372036854775807\n" +
+				"printf: 18446744073709551616: number out of range\n18446744073709551615\n", 1},
+		{"printf numbers", "printf '%d %d %d %d %d %d ' 010 -0x1F +5 ' 7 ' '' 0; printf '%d ' \"'A\" '\"é'; printf '%.1f %g %g %g %.0f|%d' 08 .5 1e3 0x10 -inf",
+			"8 -31 5 7 0 0 65 233 8.0 0.5 1000 16 -Inf|0", 0},
+		{"printf dashes", "printf -- '-%s\n' a; printf --", "-a\n--", 0},
+	})
+}

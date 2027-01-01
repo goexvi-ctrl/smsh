@@ -91,6 +91,8 @@ func biSh(s *Shell, sio *IO, args []string) int {
 			sub.Export(n, v)
 		}
 	}
+	delete(sub.exported, "OPTIND")
+	sub.setVar("OPTIND", "1")
 	sub.dir, sub.logical, sub.depth = s.dir, s.logical, s.depth
 	sub.base, sub.ctx, sub.running = s.base, s.ctx, s.running
 	sub.term = s.term

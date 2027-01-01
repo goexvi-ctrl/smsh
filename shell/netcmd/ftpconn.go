@@ -27,10 +27,11 @@ type ftpConn struct {
 	// trace is called with each line sent and received, or is nil.
 	trace func(sent bool, line string)
 
-	code   int    // of the last answer
-	kind   string // the TYPE in use, "" at first
-	noEPSV bool   // the server does not know EPSV
-	lost   bool   // the connection has failed, or the server has ended it
+	code   int      // of the last answer
+	answer []string // its lines, without the code
+	kind   string   // the TYPE in use, "" at first
+	noEPSV bool     // the server does not know EPSV
+	lost   bool     // the connection has failed, or the server has ended it
 }
 
 // An ftpError is an answer of the server that says no.
@@ -58,13 +59,24 @@ func dialFTP(ctx context.Context, n *network, host, port string, trace func(bool
 	if port == "" {
 		port = "21"
 	}
+	start := time.Now()
 	conn, err := n.dial(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, err
 	}
 	f := &ftpConn{ctx: ctx, net: n, conn: conn, r: bufio.NewReader(conn), trace: trace}
 	f.stop = context.AfterFunc(ctx, func() { conn.Close() })
-	if _, _, err := f.reply(); err != nil {
+	inTime := func() bool { return true }
+	if n.connect > 0 {
+		// The greeting belongs to connecting. Not a deadline of conn, which an
+		// idleConn sets too.
+		inTime = time.AfterFunc(n.connect-time.Since(start), func() { conn.Close() }).Stop
+	}
+	_, _, err = f.reply()
+	if !inTime() && ctx.Err() == nil {
+		err = context.DeadlineExceeded
+	}
+	if err != nil {
 		f.close()
 		return nil, err
 	}
@@ -132,7 +144,7 @@ func (f *ftpConn) reply() (code int, text string, err error) {
 	if err != nil || code < 100 || code > 599 || len(first) > 3 && first[3] != ' ' && first[3] != '-' {
 		return 0, "", fmt.Errorf("the server does not speak FTP: %.60q", first)
 	}
-	text = first
+	text, f.answer = first, []string{strings.TrimSpace(first[3:])}
 	if len(first) > 3 && first[3] == '-' {
 		for n := 0; ; n++ {
 			if n > maxReplyLines {
@@ -141,12 +153,17 @@ func (f *ftpConn) reply() (code int, text string, err error) {
 			if text, err = f.line(); err != nil {
 				return 0, "", err
 			}
+			f.answer = append(f.answer, text)
 			if text == first[:3] || strings.HasPrefix(text, first[:3]+" ") {
 				break
 			}
 		}
 	}
 	f.code, text = code, strings.TrimSpace(text[3:])
+	if last := len(f.answer) - 1; last > 0 {
+		f.answer[0] = strings.TrimPrefix(f.answer[0], "-")
+		f.answer[last] = text
+	}
 	if code >= 400 {
 		f.lost = f.lost || code == 421
 		return code, text, &ftpError{code, text}

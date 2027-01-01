@@ -26,8 +26,8 @@ func init() {
 // there is no --spell, which runs aspell.
 func biCfmt(s *Shell, sio *IO, args []string) int {
 	type cfmtOpts struct {
-		Delim  string `getopt:"--delim=STRING -d comment delimiter (defaults to autodetect)"`
-		Target int    `getopt:"--target=N -n target line length of comments"`
+		Delim  string  `getopt:"--delim=STRING -d comment delimiter (defaults to autodetect)"`
+		Target decimal `getopt:"--target=N -n target line length of comments"`
 	}
 	opts := &cfmtOpts{Target: 80}
 	rest, ok := parseFlags("cfmt", opts, args, sio)
@@ -37,7 +37,7 @@ func biCfmt(s *Shell, sio *IO, args []string) int {
 	if len(rest) > 0 {
 		return errf(sio, "cfmt", "unexpected argument %q (cfmt reads standard input)", rest[0])
 	}
-	err := cfmtFormat(sio.out, sio.in, opts.Target, opts.Delim)
+	err := cfmtFormat(sio.out, sio.in, int(opts.Target), opts.Delim)
 	if errors.Is(err, io.ErrClosedPipe) {
 		return 1 // in "cfmt | head" the reader leaves early; that needs no message
 	}

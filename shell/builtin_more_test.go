@@ -179,8 +179,9 @@ func TestMore(t *testing.T) {
 		{"files", "more none short short", []string{
 			"::::::::::::::\nshort\n::::::::::::::\na\n{--More--}",
 			" ", "b\nc\nd\n::::::::::::::\n{--More--}",
-			"h", "Space, f, Page Down  \nb, Page Up           \nd, u                 \nReturn, j, Down      \n{Press a key to go on}",
-			"x", "b\nc\nd\n::::::::::::::\n{--More--}",
+			"h", "Space, f, Page Down\n  the next screen\nb, Page Up\n  the screen before\n{Press a key to go on}",
+			"x", "d, u\n  half a screen down,\n  or up\nReturn, j, Down\n{Press a key to go on}",
+			"q", "b\nc\nd\n::::::::::::::\n{--More--}",
 			"q"}, "b\nc\nd\n::::::::::::::\n"},
 		{"interrupt", "more f; echo no", []string{
 			"line 1\nline 2\nline 3\nline 4\n{--More--}",
@@ -385,3 +386,21 @@ type brokenTerm struct{ *fakeTerm }
 func (b brokenTerm) Is(stream any) bool { return stream == any(b) }
 
 func (b brokenTerm) Write([]byte) (int, error) { return 0, errors.New("gone") }
+
+func TestHelpRows(t *testing.T) {
+	if got := strings.Join(helpRows(80), "\n"); got != moreHelp {
+		t.Errorf("at 80 columns it is\n%s", got)
+	}
+	words := strings.Fields(moreHelp)
+	for width := 1; width < 100; width++ {
+		rows := helpRows(width)
+		for _, row := range rows {
+			if len(row) > width {
+				t.Errorf("%q is longer than %d", row, width)
+			}
+		}
+		if width >= 20 && !slices.Equal(strings.Fields(strings.Join(rows, " ")), words) {
+			t.Errorf("at %d columns it is\n%s", width, strings.Join(rows, "\n"))
+		}
+	}
+}

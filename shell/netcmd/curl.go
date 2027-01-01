@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -862,23 +863,29 @@ func formDisposition(p map[string]string) string {
 	return line
 }
 
+// formParameter is the last ;type= or ;filename= of a value. What is between
+// quotation marks can have a ; in it, and \" and \\.
+var formParameter = regexp.MustCompile(`;\s*(type|filename)=(?:"((?:[^"\\]|\\.)*)"|([^;]*?))\s*$`)
+
 // formParameters takes ;type= and ;filename= off the end of a value.
 func formParameters(value string) (rest, kind, filename string, named bool) {
 	for {
-		i := strings.LastIndexByte(value, ';')
-		if i < 0 {
+		m := formParameter.FindStringSubmatchIndex(value)
+		if m == nil {
 			return value, kind, filename, named
 		}
-		name, v, ok := strings.Cut(strings.TrimSpace(value[i+1:]), "=")
-		switch {
-		case ok && name == "type":
+		v := ""
+		if m[4] >= 0 {
+			v = strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(value[m[4]:m[5]])
+		} else {
+			v = value[m[6]:m[7]]
+		}
+		if value[m[2]:m[3]] == "type" {
 			kind = v
-		case ok && name == "filename":
-			filename, named = strings.Trim(v, `"`), true
-		default:
-			return value, kind, filename, named
+		} else {
+			filename, named = v, true
 		}
-		value = value[:i]
+		value = value[:m[0]]
 	}
 }
 

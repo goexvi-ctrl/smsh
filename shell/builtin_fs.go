@@ -556,7 +556,7 @@ func biMv(s *Shell, sio *IO, args []string) int {
 			return statusInterrupted
 		}
 		target := dest
-		if destIsDir {
+		if destIsDir && !s.otherSpelling(src, dest) {
 			target = targetIn(dest, src)
 		}
 		// The system would move the directory that "link/" leads to, out of
@@ -580,6 +580,28 @@ func biMv(s *Shell, sio *IO, args []string) int {
 		}
 	}
 	return status
+}
+
+// sameEntry reports whether two paths are of the same name in the same directory,
+// and not just of the same file, which can have several names.
+func (s *Shell) sameEntry(a, b string) bool {
+	same := func(a, b string, stat func(string) (os.FileInfo, error)) bool {
+		fa, ea := stat(s.path(a))
+		fb, eb := stat(s.path(b))
+		return ea == nil && eb == nil && os.SameFile(fa, fb)
+	}
+	dirA, nameA := splitName(a)
+	dirB, nameB := splitName(b)
+	return strings.EqualFold(nameA, nameB) && same(joinName(dirA, nameA), joinName(dirB, nameB), os.Lstat) &&
+		same(dirA, dirB, os.Stat)
+}
+
+// otherSpelling reports whether dst is the directory src, with capital letters in
+// other places. On most volumes of Apple's systems those are the same name.
+func (s *Shell) otherSpelling(src, dst string) bool {
+	_, from := splitName(src)
+	_, to := splitName(dst)
+	return from != to && s.sameEntry(src, dst)
 }
 
 // linkToDir takes the slashes off a name like "link/", in which link is a
@@ -728,9 +750,13 @@ func biRm(s *Shell, sio *IO, args []string) int {
 		if s.ctx.Err() != nil {
 			return statusInterrupted
 		}
+		// With -f it is no failure if there is nothing to remove. All others are.
+		missing := func(err error) bool {
+			return opts.Force && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR))
+		}
 		fi, err := os.Lstat(s.path(p))
 		if err != nil {
-			if !opts.Force {
+			if !missing(err) {
 				status = errf(sio, "rm", "%s: %v", p, pathErr(err))
 			}
 			continue
@@ -744,7 +770,7 @@ func biRm(s *Shell, sio *IO, args []string) int {
 		} else {
 			err = os.Remove(s.path(p))
 		}
-		if err != nil && !opts.Force {
+		if err != nil && !missing(err) {
 			status = errf(sio, "rm", "%s: %v", p, pathErr(err))
 		}
 	}
@@ -832,6 +858,10 @@ func biMkdir(s *Shell, sio *IO, args []string) int {
 }
 
 func biRmdir(s *Shell, sio *IO, args []string) int {
+	args, ok := parseFlags("rmdir", &struct{}{}, args, sio)
+	if !ok {
+		return 2
+	}
 	if len(args) == 0 {
 		return errf(sio, "rmdir", "missing operand")
 	}
@@ -901,14 +931,15 @@ func biLn(s *Shell, sio *IO, args []string) int {
 	if fi, err := os.Stat(s.path(link)); err == nil && fi.IsDir() {
 		link = filepath.Join(link, filepath.Base(target))
 	}
-	if opts.Force {
-		os.Remove(s.path(link))
+	create := func(link string) error {
+		if opts.Symbolic {
+			return os.Symlink(target, s.path(link))
+		}
+		return os.Link(s.path(target), s.path(link))
 	}
-	var err error
-	if opts.Symbolic {
-		err = os.Symlink(target, s.path(link))
-	} else {
-		err = os.Link(s.path(target), s.path(link))
+	err := create(link)
+	if opts.Force && errors.Is(err, fs.ErrExist) {
+		err = s.replaceByLink(target, link, opts.Symbolic, create)
 	}
 	if err != nil {
 		return errf(sio, "ln", "%v", pathErr(err))
@@ -916,7 +947,33 @@ func biLn(s *Shell, sio *IO, args []string) int {
 	return 0
 }
 
+// replaceByLink has create make a link to target under another name, and gives it
+// the name link only then, so that what has that name is not lost if it fails.
+func (s *Shell) replaceByLink(target, link string, symbolic bool, create func(string) error) error {
+	if symbolic && !filepath.IsAbs(target) {
+		dir, _ := splitName(link)
+		target = joinName(dir, target) // where it leads
+	}
+	if fi, err := os.Lstat(s.path(link)); err == nil && fi.IsDir() {
+		return named(link, syscall.EISDIR)
+	}
+	if s.sameEntry(target, link) {
+		return fmt.Errorf("%s: a file cannot be replaced by a link to itself", link)
+	}
+	tmp := tempName(link)
+	if err := create(tmp); err != nil {
+		return err
+	}
+	// Two names of one file stay as they are, and so tmp may still be there.
+	defer os.Remove(s.path(tmp))
+	return rename(s.path(tmp), s.path(link))
+}
+
 func biChmod(s *Shell, sio *IO, args []string) int {
+	args, ok := parseFlags("chmod", &struct{}{}, args, sio)
+	if !ok {
+		return 2
+	}
 	if len(args) < 2 {
 		return errf(sio, "chmod", "usage: chmod octal-mode file...")
 	}

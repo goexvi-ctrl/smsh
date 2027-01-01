@@ -145,9 +145,11 @@ func (c *console) Is(stream any) bool {
 		stream = t.in
 	}
 	f, ok := stream.(*os.File)
-	if !ok {
-		return false
-	}
+	return ok && isTerminal(f)
+}
+
+// isTerminal tells a terminal from other devices, such as /dev/null.
+func isTerminal(f *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(f.Fd()), getTermios)
 	return err == nil
 }

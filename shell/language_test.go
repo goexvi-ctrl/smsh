@@ -1,8 +1,11 @@
 package shell
 
 import (
+	"errors"
 	"math/rand"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -409,3 +412,210 @@ func TestAssignmentsInOrder(t *testing.T) {
 		}
 	}
 }
+
+// What bash, ksh and dash agree on, except where a comment says otherwise.
+func TestLoopControl(t *testing.T) {
+	runTable(t, []shTest{
+		{"status of break", "for i in 1 2; do false; break; done; echo $?", "0\n", 0},
+		{"status of continue", "for i in 1 2; do false; continue; done; echo $?", "0\n", 0},
+		{"break after or", "set -e; f() { for i in a b; do [ $i = b ] || break; done; }; f; echo on", "on\n", 0},
+		{"too many to break", "for i in 1 2; do for j in 1 2; do echo $i$j; break 5; done; done; echo after", "11\nafter\n", 0},
+		{"too many to continue", "for i in 1 2; do for j in 1 2; do echo $i$j; continue 5; done; done; echo after", "11\n21\nafter\n", 0},
+		{"break in the condition", "while break; do echo no; done; echo after", "after\n", 0},
+		{"break in an inner condition", "while :; do while break; do :; done; echo inner; break; done; echo end", "inner\nend\n", 0},
+		{"break 2 in a condition", "while :; do while break 2; do :; done; echo no; done; echo end", "end\n", 0},
+		{"continue in the condition", "n=0; while n=$((n+1)); [ $n -lt 3 ] && continue; [ $n -lt 5 ]; do echo $n; done", "3\n4\n", 0},
+		{"until", "until break; do echo no; done; echo after", "after\n", 0},
+	})
+}
+
+func TestEmptyCommands(t *testing.T) {
+	runTable(t, []shTest{
+		{"eval", "false; eval '# nothing'; echo $?", "0\n", 0},
+		{"eval of blanks", "false; eval ' ' ''; echo $?", "0\n", 0},
+		{"eval sees the status", "false; eval 'echo $?'", "1\n", 0},
+		{"substitution", "false; x=$(); echo $?; false; x=$( # nothing\n); echo $?", "0\n0\n", 0},
+	})
+}
+
+func TestReturnInCopies(t *testing.T) {
+	runTable(t, []shTest{
+		{"subshell", "f() { (return 3); echo $?; }; f", "3\n", 0},
+		{"substitution", "f() { x=$(return 4); echo $?; }; f", "4\n", 0},
+		{"handled", "f() { (return 3) || echo handled; }; f", "handled\n", 0},
+		{"pipe", "set -o pipefail; f() { { return 5; } | cat; echo $?; }; f", "5\n", 0},
+	})
+}
+
+func TestExecInGroups(t *testing.T) {
+	dir := tempDir(t)
+	for _, tc := range []struct{ src, out, file string }{
+		{"{ exec >f; echo in; } 2>/dev/null; echo after", "", "in\nafter\n"},
+		{"if :; then exec >f; fi 2>/dev/null; echo after", "", "after\n"},
+		{"g() { exec >f; }; g 2>/dev/null; echo after", "", "after\n"},
+		{"eval 'exec >f' 2>/dev/null; echo after", "", "after\n"},
+		{"{ exec >&2; } 2>f; echo after", "", "after\n"},
+		// The stream that the group was given is put back.
+		{"{ exec >f; echo in; } >/dev/null; echo after", "after\n", "in\n"},
+		{"g() { exec >f; echo in; }; g >/dev/null; echo after", "after\n", "in\n"},
+		{"{ exec <f; } <g; cat", "input", ""},
+		{"(exec >f; echo in); echo after", "after\n", "in\n"},
+		{"exec >g >f; echo in", "", "in\n"},
+	} {
+		for _, name := range []string{"f", "g"} {
+			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out strings.Builder
+		inDir(t, dir).Run(tc.src, NewIO(strings.NewReader("input"), &out, &out))
+		data, _ := os.ReadFile(filepath.Join(dir, "f"))
+		if out.String() != tc.out || string(data) != tc.file {
+			t.Errorf("%s: printed %q and wrote %q, not %q and %q", tc.src, out.String(), data, tc.out, tc.file)
+		}
+	}
+}
+
+func TestExitInTrap(t *testing.T) {
+	runTable(t, []shTest{
+		{"no status", "(trap 'echo bye; false; exit' EXIT; exit 3); echo $?", "bye\n3\n", 0},
+		{"in a function", "(f() { true; exit; }; trap f EXIT; exit 3); echo $?", "3\n", 0},
+		{"own status", "(trap 'exit 4' EXIT; exit 3); echo $?", "4\n", 0},
+		{"of sh", "sh -c 'trap \"true; exit\" EXIT; exit 5'; echo $?", "5\n", 0},
+		{"a shell in it", "(trap 'sh -c \"false; exit\"; echo $?' EXIT; exit 3); echo $?", "1\n3\n", 0},
+	})
+}
+
+func TestTrapOptions(t *testing.T) {
+	runTable(t, []shTest{
+		{"dashes", "trap -- 'echo bye' EXIT; trap", "trap -- 'echo bye' EXIT\nbye\n", 0},
+		{"its own output", "trap 'echo bye' EXIT; x=$(trap 'echo in' EXIT; trap; trap - EXIT); eval \"$x\"", "in\n", 0},
+		{"unknown", "trap 'echo bye' EXIT; trap -p EXIT; echo $?", "trap: unknown option: -p\n2\nbye\n", 0},
+		{"reset", "trap 'echo bye' EXIT; trap - EXIT; trap -- - EXIT", "", 0},
+		{"sorted", "trap b TERM; trap a INT; trap", "trap -- a INT\ntrap -- b TERM\n", 0},
+	})
+}
+
+func TestLocalInCopies(t *testing.T) {
+	runTable(t, []shTest{
+		{"all", "f() { local x=0; (local x=1; echo $x); { local x=2; echo $x; } | cat; v=$(local x=3; echo $x); echo $v $x; }; f",
+			"1\n2\n3 0\n", 0},
+		{"background", "f() { { local x=1; echo $x; } & wait; }; f", "1\n", 0},
+		{"outside", "(local x=1)", "local: can only be used in a function\n", 1},
+	})
+}
+
+func TestWaitInJob(t *testing.T) {
+	within10s(t, func() {
+		runTable(t, []shTest{
+			{"own jobs", "{ { sleep 0.05; echo job; } & wait; echo inner; } & wait; echo outer", "job\ninner\nouter\n", 0},
+			{"none", "{ wait; echo inner; } & wait; echo outer", "inner\nouter\n", 0},
+			{"function", "f() { { sleep 0.02; echo a; } & wait; }; f & wait; echo b", "a\nb\n", 0},
+		})
+	})
+}
+
+func TestSourcedArguments(t *testing.T) {
+	dir := tempDir(t)
+	for name, text := range map[string]string{"shift": "shift", "set": "set -- p q", "empty": "", "comment": "# nothing\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for src, want := range map[string]string{
+		"set -- a b c; . ./shift; echo $*":         "b c\n",
+		"set -- a b c; . ./set; echo $*":           "p q\n",
+		"set -- a b c; . ./shift x y; echo $*":     "a b c\n",
+		"f() { . ./set; echo $*; }; f x; echo $*.": "p q\n.\n",
+		"false; . ./empty; echo $?":                "0\n",
+		"false; . ./comment; echo $?":              "0\n",
+	} {
+		if got := output(inDir(t, dir), src); got != want {
+			t.Errorf("%s: %q, not %q", src, got, want)
+		}
+	}
+}
+
+func TestGetoptsAgain(t *testing.T) {
+	runTable(t, []shTest{
+		{"at first", "echo $OPTIND; sh -c 'echo $OPTIND'", "1\n1\n", 0},
+		{"within an argument", "getopts abc o -abc; OPTIND=1; getopts abc o -cba; echo $o", "c\n", 0},
+		{"shorter argument", "getopts abc o -abc; getopts abc o -abc; OPTIND=1; getopts abc o -a; echo $o $OPTIND", "a 2\n", 0},
+		{"other arguments", "getopts abc o -abc; getopts abc o -abc; getopts abc o -a; echo $o", "a\n", 0},
+		{"in a function", "f() { OPTIND=1; getopts hq o && [ $o = h ] && { echo help; return; }; }; f -hq; f -h", "help\nhelp\n", 0},
+		{"all of them", "while getopts ab:c o -ca -b x y; do echo $o $OPTARG $OPTIND; done; echo $OPTIND", "c 1\na 2\nb x 4\n4\n", 0},
+	})
+}
+
+func TestReadFields(t *testing.T) {
+	for _, tc := range []struct{ ifs, line, want string }{ // of read x y
+		{" \t\n", "  a  b  c  ", "[a][b  c]"},
+		{":", "a:b:", "[a][b]"},
+		{":", "a:b::", "[a][b::]"},
+		{":", "a::", "[a][]"},
+		{":", ":a:b:", "[][a:b:]"},
+		{":", " a : b ", "[ a ][ b ]"},
+		{": ", "a : b", "[a][b]"},
+		{": ", " a  :  : b c : ", "[a][: b c :]"},
+		{": ", "a  ", "[a][]"},
+		{"", " a b ", "[ a b ][]"},
+		{" ", `a\ b c`, "[a b][c]"},
+		{"é", "aébéc", "[a][béc]"},
+		{" ", `a\\ b`, `[a\][b]`},
+	} {
+		src := `IFS=$1; read x y; echo "[$x][$y]"`
+		sh := New()
+		sh.SetArgs("sh", tc.ifs)
+		var out strings.Builder
+		sh.Run(src, NewIO(strings.NewReader(tc.line+"\n"), &out, &out))
+		if got := strings.TrimSuffix(out.String(), "\n"); got != tc.want {
+			t.Errorf("IFS=%q, %q: %s, not %s", tc.ifs, tc.line, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ src, in, want string }{
+		{"IFS=: read x; echo $x", "a:\n", "a\n"},
+		{"IFS=: read x; echo $x", "a:b:\n", "a:b:\n"},
+		{"read x; echo \"$x\"", "a\\\nb\n", "ab\n"},
+		{"read x; echo \"$x\"", "a\\\\\nb\n", "a\\\n"},
+		{"read x; echo \"$x\"", "a\\\\\\\nb\n", "a\\b\n"},
+		{"read -r x; echo \"$x\"", "a\\\nb\n", "a\\\n"},
+	} {
+		if got, _ := runIn(t, tc.src, tc.in); got != tc.want {
+			t.Errorf("%s of %q: %q, not %q", tc.src, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestOperatorsAsText(t *testing.T) {
+	for src, want := range map[string]int{
+		`[ -n = ]`: 0, `[ -z = ]`: 1, `[ -n != ]`: 0, `[ -n -eq ]`: 0, `[ -n -a ]`: 0,
+		`[ ! = yes ]`: 1, `[ ! = ! ]`: 0, `[ "(" = yes ]`: 1, `[ "(" = "(" ]`: 0, `[ ")" = "(" ]`: 1,
+		`[ -f ]`: 0, `[ ! ]`: 0, `[ "(" ]`: 0, `[ = ]`: 0, `[ -n ]`: 0, `[ "" ]`: 1,
+		`[ ! "" ]`: 0, `[ ! x ]`: 1, `[ ! -n = ]`: 1, `[ ! ! = ! ]`: 1, `[ "(" x ")" ]`: 0, `[ "(" ! ")" ]`: 0, `[ "(" "" ")" ]`: 1,
+		`[ ! = ! -a "(" = "(" ]`: 0, `[ "(" a = b -o c = c ")" -a -n x ]`: 0, `[ ! "(" a = b ")" ]`: 0,
+		`[ -n x -a -z "" ]`: 0, `[ a = a -a ! b = c ]`: 0,
+	} {
+		if got, status := run(t, src); got != "" || status != want {
+			t.Errorf("%s: status %d, not %d, and %q", src, status, want, got)
+		}
+	}
+	for _, src := range []string{"[ a = ]", "[ a b ]", "[ a = b c ]", "[ 1 -eq x ]", `[ "(" a = b ]`} {
+		if got, status := run(t, src); got == "" || status == 0 {
+			t.Errorf("%s: status %d, and %q", src, status, got)
+		}
+	}
+}
+
+// A full disk must not go unnoticed.
+func TestPrintErrors(t *testing.T) {
+	for _, src := range []string{"echo a", "printf a", "date", "date +%Y", "basename a", "dirname a", "seq 3"} {
+		var msg strings.Builder
+		if status := New().Run(src, NewIO(nil, failingWriter{}, &msg)); status != 1 || !strings.HasSuffix(msg.String(), "write error: no room\n") {
+			t.Errorf("%s: status %d, %q", src, status, msg.String())
+		}
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no room") }

@@ -15,9 +15,9 @@ func init() {
 
 func biBase64(s *Shell, sio *IO, args []string) int {
 	type base64Opts struct {
-		Decode   bool `getopt:"-d decode"`
-		DecAlias bool `getopt:"-D decode"`
-		Width    int  `getopt:"-w=NUM break the text into lines of NUM characters (default 0: one line)"`
+		Decode   bool    `getopt:"-d decode"`
+		DecAlias bool    `getopt:"-D decode"`
+		Width    decimal `getopt:"-w=NUM break the text into lines of NUM characters (default 0: one line)"`
 	}
 	opts := &base64Opts{}
 	rest, ok := parseFlags("base64", opts, args, sio)
@@ -28,14 +28,15 @@ func biBase64(s *Shell, sio *IO, args []string) int {
 		return errf(sio, "base64", "usage: base64 [-d] [-w width] [file]")
 	}
 	if opts.Width < 0 {
-		return errf(sio, "base64", "the width cannot be negative: %d", opts.Width)
+		errf(sio, "base64", "the width cannot be negative: %d", opts.Width)
+		return 2
 	}
 	out := &textOut{sio: sio, cmd: "base64"}
 	return out.finish(s.forEachInput(out, rest, func(name string, r io.Reader) error {
 		if opts.Decode || opts.DecAlias {
 			return decode64(out, r)
 		}
-		return encode64(out, r, opts.Width)
+		return encode64(out, r, int(opts.Width))
 	}))
 }
 

@@ -15,7 +15,7 @@ func init() {
 	reg("sleep", "pause for a number of seconds", biSleep)
 	reg("env", "print exported variables or run a command with them", biEnv)
 	reg("date", "print the date and time", biDate)
-	reg("which", "locate a command (builtins only)", biWhich)
+	reg("which", "locate a command", biWhich)
 }
 
 func biSeq(s *Shell, sio *IO, args []string) int {
@@ -44,20 +44,25 @@ func biSeq(s *Shell, sio *IO, args []string) int {
 	if !ok || incr == 0 {
 		return errf(sio, "seq", "invalid arguments")
 	}
-	if incr > 0 {
-		for i := first; i <= last; i += incr {
-			if _, err := fmt.Fprintln(sio.out, i); err != nil {
-				return 0
-			}
-		}
-	} else {
-		for i := first; i >= last; i += incr {
-			if _, err := fmt.Fprintln(sio.out, i); err != nil {
-				return 0
-			}
-		}
+	if incr > 0 && first > last || incr < 0 && first < last {
+		return 0
 	}
-	return 0
+	// How many steps there are, and not a comparison with last: the number after
+	// the last one may be too large for an int64. As unsigned ones the
+	// differences are right.
+	steps := (uint64(last) - uint64(first)) / uint64(incr)
+	if incr < 0 {
+		steps = (uint64(first) - uint64(last)) / -uint64(incr)
+	}
+	out := &textOut{sio: sio, cmd: "seq"}
+	for i := first; out.err == nil; i += incr {
+		fmt.Fprintln(out, i)
+		if steps == 0 {
+			break
+		}
+		steps--
+	}
+	return out.finish(0)
 }
 
 func biSleep(s *Shell, sio *IO, args []string) int {
@@ -135,8 +140,7 @@ func biDate(s *Shell, sio *IO, args []string) int {
 		now = now.UTC()
 	}
 	if len(rest) == 0 {
-		fmt.Fprintln(sio.out, now.Format(dateLayout))
-		return 0
+		return printed(sio, "date", now.Format(dateLayout)+"\n")
 	}
 	fmtStr := rest[0]
 	if !strings.HasPrefix(fmtStr, "+") {
@@ -201,8 +205,7 @@ func biDate(s *Shell, sio *IO, args []string) int {
 			b.WriteByte(fmtStr[i])
 		}
 	}
-	fmt.Fprintln(sio.out, b.String())
-	return 0
+	return printed(sio, "date", b.String()+"\n")
 }
 
 func biWhich(s *Shell, sio *IO, args []string) int {
@@ -230,6 +233,9 @@ func biBracket(s *Shell, sio *IO, args []string) int {
 func biTest(s *Shell, sio *IO, args []string) int {
 	if len(args) == 0 {
 		return 1
+	}
+	if len(args) == 3 && args[0] == "(" && args[2] == ")" && !binaryTestOps[args[1]] {
+		args = args[1:2] // also if it is an operator
 	}
 	t := &testP{sh: s, args: args}
 	v, err := t.expr()
@@ -305,8 +311,14 @@ func (t *testP) andExpr() (bool, error) {
 	}
 }
 
+// binary reports whether the next three arguments are a comparison. What they
+// compare can look like an operator, as in [ "$x" = yes ] if x is "!".
+func (t *testP) binary() bool {
+	return t.pos+2 < len(t.args) && binaryTestOps[t.args[t.pos+1]]
+}
+
 func (t *testP) notExpr() (bool, error) {
-	if a, ok := t.peek(); ok && a == "!" {
+	if a, ok := t.peek(); ok && a == "!" && t.pos+1 < len(t.args) && !t.binary() {
 		t.pos++
 		v, err := t.notExpr()
 		return !v, err
@@ -327,11 +339,17 @@ var binaryTestOps = map[string]bool{
 }
 
 func (t *testP) primary() (bool, error) {
+	if t.binary() {
+		a, op, b := t.args[t.pos], t.args[t.pos+1], t.args[t.pos+2]
+		t.pos += 3
+		return t.sh.testBinary(a, op, b)
+	}
 	a, ok := t.next()
 	if !ok {
 		return false, fmt.Errorf("missing argument")
 	}
-	if a == "(" {
+	after, more := t.peek()
+	if a == "(" && more {
 		v, err := t.expr()
 		if err != nil {
 			return false, err
@@ -341,21 +359,12 @@ func (t *testP) primary() (bool, error) {
 		}
 		return v, nil
 	}
-	// binary operator?
-	if op, ok := t.peek(); ok && binaryTestOps[op] {
+	if unaryTestOps[a] && more {
 		t.pos++
-		b, ok := t.next()
-		if !ok {
-			return false, fmt.Errorf("missing argument after %q", op)
-		}
-		return t.sh.testBinary(a, op, b)
+		return t.sh.testUnary(a, after)
 	}
-	if unaryTestOps[a] {
-		b, ok := t.next()
-		if !ok {
-			return false, fmt.Errorf("missing argument after %q", a)
-		}
-		return t.sh.testUnary(a, b)
+	if binaryTestOps[after] {
+		return false, fmt.Errorf("missing argument after %q", after)
 	}
 	return a != "", nil
 }

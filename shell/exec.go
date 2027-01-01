@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -43,17 +44,20 @@ func (s *Shell) runList(l *List, sio *IO) error {
 		ao := l.AndOrs[i]
 		if ao.Bg {
 			cl := s.clone()
-			cl.running = &running{} // ^C is not for background jobs
-			cl.term = nil           // nor are the other keys
+			cl.running = &running{}     // ^C is not for background jobs
+			cl.term = nil               // nor are the other keys
+			cl.bgWG = &sync.WaitGroup{} // a wait in the job is not for the job itself
 			ctx, cancel := context.WithCancel(s.base)
 			cl.ctx = ctx
 			// A pipe without a reader ends the job, and not the stage that
 			// started it, which may have other things to do.
 			bio := (&IO{in: eofReader{}, out: sio.out, err: sio.err}).
 				endingPipes(func(context.CancelFunc) { cancel() })
+			release := holdFor(ao, bio)
 			s.bgWG.Add(1)
 			go func(ao *AndOr) {
 				defer s.bgWG.Done()
+				defer release()
 				defer cancel()
 				_ = cl.contained(bio, func() error { return cl.endCopy(cl.runAndOr(ao, bio), bio) })
 			}(ao)
@@ -130,6 +134,9 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 		err = s.runCommand(pl.Cmds[0], sio)
 	} else {
 		var wg sync.WaitGroup
+		// Ends with the pipeline, or at an interrupt.
+		ctx, done := context.WithCancel(s.ctx)
+		defer done()
 		var prev io.Reader = sio.in
 		// What the stage closes when it is done. That is not sio.in: in
 		// "a | { b | c; d; }" the pipe from a is for d to read as well.
@@ -150,6 +157,7 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 				sh = s.clone()
 				sh.ctx, end = context.WithCancel(s.ctx)
 				pr, pw = io.Pipe()
+				users.open(pw)
 				stdout = &pipeWriter{pw, end}
 			}
 			cio := &IO{in: prev, out: stdout, err: sio.err}
@@ -164,8 +172,10 @@ func (s *Shell) runPipeline(pl *Pipeline, sio *IO) error {
 					}
 					return err
 				})
-				if pw != nil {
-					pw.Close()
+				if pw != nil && !users.release(pw) {
+					// A background job of the stage still writes to it, and the
+					// reader waits for that, but not after an interrupt.
+					context.AfterFunc(ctx, func() { pw.Close() })
 				}
 				if myIn != nil {
 					myIn.Close()
@@ -230,27 +240,27 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 				err := s.runList(c.Cond, nio)
 				s.condDepth--
 				if err != nil {
-					return err
+					// A break or continue there is for this loop too.
+					more, err := afterTurn(err)
+					if err != nil {
+						return err
+					}
+					if !more {
+						break
+					}
+					continue
 				}
 				if (s.status == 0) == c.Until {
 					break
 				}
 				err = s.runList(c.Body, nio)
 				last = s.status
+				more, err := afterTurn(err)
 				if err != nil {
-					if be, ok := err.(breakErr); ok {
-						if be.n > 1 {
-							return breakErr{be.n - 1}
-						}
-						break
-					}
-					if ce, ok := err.(continueErr); ok {
-						if ce.n > 1 {
-							return continueErr{ce.n - 1}
-						}
-						continue
-					}
 					return err
+				}
+				if !more {
+					break
 				}
 			}
 			s.status = last
@@ -277,20 +287,12 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 				s.setVar(c.Name, it)
 				err := s.runList(c.Body, nio)
 				last = s.status
+				more, err := afterTurn(err)
 				if err != nil {
-					if be, ok := err.(breakErr); ok {
-						if be.n > 1 {
-							return breakErr{be.n - 1}
-						}
-						break
-					}
-					if ce, ok := err.(continueErr); ok {
-						if ce.n > 1 {
-							return continueErr{ce.n - 1}
-						}
-						continue
-					}
 					return err
+				}
+				if !more {
+					break
 				}
 			}
 			s.status = last
@@ -333,6 +335,26 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 	return fmt.Errorf("internal: unknown command type %T", cmd)
 }
 
+// afterTurn says how a loop goes on after its commands have returned err: with
+// its next turn, or not. The error left is for what is around the loop.
+func afterTurn(err error) (more bool, rest error) {
+	switch e := err.(type) {
+	case nil:
+		return true, nil
+	case breakErr:
+		if e.n > 1 {
+			return false, breakErr{e.n - 1}
+		}
+		return false, nil
+	case continueErr:
+		if e.n > 1 {
+			return false, continueErr{e.n - 1}
+		}
+		return true, nil
+	}
+	return false, err
+}
+
 func (s *Shell) withRedirs(rs []*Redir, sio *IO, fn func(*IO) error) error {
 	nio, cleanup, err := s.applyRedirs(rs, sio)
 	if interrupted(err) {
@@ -344,7 +366,37 @@ func (s *Shell) withRedirs(rs []*Redir, sio *IO, fn func(*IO) error) error {
 		return nil
 	}
 	defer cleanup()
+	defer keepExec(rs, nio, sio)
 	return fn(nio)
+}
+
+// keepExec hands on what an exec among the commands that had the streams nio
+// has done to those, to sio, the streams around them. That is not for the ones
+// that the commands were given by rs: they are as before afterwards.
+func keepExec(rs []*Redir, nio, sio *IO) {
+	if nio == sio {
+		return
+	}
+	var in, out, err bool
+	for _, r := range rs {
+		switch {
+		case r.Op[0] == '<':
+			in = true
+		case r.FD == 2:
+			err = true
+		default:
+			out = true
+		}
+	}
+	if !in {
+		sio.in = nio.in
+	}
+	if !out {
+		sio.out = nio.out
+	}
+	if !err {
+		sio.err = nio.err
+	}
 }
 
 // expandFail reports an expansion error; non-interactive shells exit.
@@ -494,7 +546,6 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 	args := argv[1:]
 	prevBase := s.curBase
 	s.curBase = sio
-	s.execSwap = false
 
 	var cmdErr error
 	s.depth++
@@ -534,11 +585,10 @@ func (s *Shell) runSimple(c *SimpleCmd, sio *IO) error {
 
 	s.curBase = prevBase
 	saved.restore(s)
-	if s.execSwap {
-		s.execSwap = false // exec: leave redirected files open
-	} else {
-		cleanup()
+	if name != "exec" {
+		keepExec(c.Redirs, nio, sio)
 	}
+	cleanup()
 	return cmdErr
 }
 
@@ -581,8 +631,17 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 	var files []*os.File
 	cleanup := func() {
 		for _, f := range files {
-			f.Close()
+			if sio.in == io.Reader(f) || sio.out == io.Writer(f) || sio.err == io.Writer(f) {
+				// An exec has made it one of the streams around the command.
+				users.forget(f)
+			} else {
+				users.release(f)
+			}
 		}
+	}
+	opened := func(f *os.File) {
+		users.open(f)
+		files = append(files, f)
 	}
 	for _, r := range rs {
 		fd := r.FD
@@ -623,7 +682,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			if err != nil {
 				return fail(err)
 			}
-			files = append(files, f)
+			opened(f)
 			nio.in = f
 		case ">", ">|", ">>":
 			flags := os.O_WRONLY | os.O_CREATE
@@ -636,7 +695,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			if err != nil {
 				return fail(err)
 			}
-			files = append(files, f)
+			opened(f)
 			if fd == -1 {
 				fd = 1
 			}
@@ -651,7 +710,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 			if err != nil {
 				return fail(err)
 			}
-			files = append(files, f)
+			opened(f)
 			nio.in = f
 		case ">&":
 			if fd == -1 {
@@ -674,7 +733,7 @@ func (s *Shell) applyRedirs(rs []*Redir, sio *IO) (*IO, func(), error) {
 				if err != nil {
 					return fail(err)
 				}
-				files = append(files, f)
+				opened(f)
 				if err := setWriter(nio, fd, f); err != nil {
 					return fail(err)
 				}
@@ -726,6 +785,9 @@ func (s *Shell) subshell(body *List, sio *IO) (int, error) {
 	if wd, err := s.physicalWd(); err == nil {
 		defer s.returnTo(wd)
 	}
+	if len(body.AndOrs) == 0 {
+		cl.status = 0 // as in $(# nothing)
+	}
 	err := cl.endCopy(cl.runList(body, &own), &own)
 	return cl.status, err
 }
@@ -736,8 +798,10 @@ func (s *Shell) subshell(body *List, sio *IO) (int, error) {
 // for the shell that s is a copy of.
 func (s *Shell) endCopy(err error, sio *IO) error {
 	switch e := err.(type) {
-	case nil, breakErr, continueErr, returnErr:
+	case nil, breakErr, continueErr:
 		err = nil
+	case returnErr:
+		s.status, err = e.code, nil
 	case exitErr:
 		s.status, err = e.code, nil
 	}
@@ -770,11 +834,26 @@ func (s *Shell) commandSubst(src string, sio *IO) (string, error) {
 		}
 		return "", fmt.Errorf("command substitution: %v", err)
 	}
-	var buf strings.Builder
-	cio := &IO{in: sio.in, out: &buf, err: sio.err}
+	// A pipe, because background jobs can write to it after the subshell.
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	users.open(pw)
+	var buf bytes.Buffer
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		buf.ReadFrom(pr)
+	}()
+	cio := &IO{in: sio.in, out: &pipeWriter{pw, func() {}}, err: sio.err}
 	status, err := s.subshell(prog, cio)
+	users.release(pw)
 	if err != nil {
 		return "", err
+	}
+	select {
+	case <-read:
+	case <-s.ctx.Done():
+		return "", interruptErr{}
 	}
 	s.substStatus = status
 	return strings.TrimRight(buf.String(), "\n"), nil

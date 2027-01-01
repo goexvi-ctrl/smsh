@@ -284,11 +284,13 @@ func TestCurlForm(t *testing.T) {
 	sh, dir := newShell(t)
 	write(t, dir, "a.txt", "text")
 	write(t, dir, "b", "bytes")
-	if out := printed(sh, "curl -F 'n=1, 2' -F f=@a.txt -F g=@b -F 'h=@b;type=x/y;filename=c d' -F 'i=<a.txt' -F 'j=a;b' --form-string 'k=@b;type=x' "+s.URL); out != "" {
+	if out := printed(sh, "curl -F 'n=1, 2' -F f=@a.txt -F g=@b -F 'h=@b;type=x/y;filename=c d' -F 'i=<a.txt' -F 'j=a;b' --form-string 'k=@b;type=x' "+
+		`-F 'l=@b;type=x/y;filename="q;r\"s"' -F 'm=@a.txt; filename="q;r" ; type=text/plain' -F 'n=a;b' `+s.URL); out != "" {
 		t.Errorf("prints %q", out)
 	}
 	want := []string{"n|||1, 2", "f|a.txt|text/plain|text", "g|b|application/octet-stream|bytes", "h|c d|x/y|bytes",
-		"i|||text", "j|||a;b", "k|||@b;type=x"}
+		"i|||text", "j|||a;b", "k|||@b;type=x",
+		"l|q;r%22s|x/y|bytes", "m|q;r|text/plain|text", "n|||a;b"}
 	if !slices.Equal(got, want) {
 		t.Errorf("sent %q\n not %q", got, want)
 	}
@@ -619,4 +621,36 @@ func TestIdleConn(t *testing.T) {
 	runCases(t, sh, "http://"+l.Addr().String(), []testCase{
 		{"wget -nv -t 1 -T 0.1 URL/", "wget: URL/: Timed out\n4\n"},
 	})
+}
+
+// The name of a file can be "-", which elsewhere is standard output.
+func TestWgetDash(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "dash") }))
+	defer s.Close()
+	sh, dir := newShell(t)
+	if got := printed(sh, "wget -q "+s.URL+"/-; echo $?"); got != "0\n" || read(t, dir, "-") != "dash" {
+		t.Errorf("prints %q, and the file has %q", got, read(t, dir, "-"))
+	}
+}
+
+func TestFormParameters(t *testing.T) {
+	for value, want := range map[string][3]string{
+		"a":                              {"a", "", "-"},
+		"a;b":                            {"a;b", "", "-"},
+		"a;type=x/y":                     {"a", "x/y", "-"},
+		`a;type=x/y;filename="q;r"`:      {"a", "x/y", "q;r"},
+		`a; filename="q;type=z" ;type=x`: {"a", "x", "q;type=z"},
+		`a;filename="\"\\"`:              {"a", "", `"\`},
+		"a;filename=":                    {"a", "", ""},
+		"a;type=x;b":                     {"a;type=x;b", "", "-"},
+		`a;filename=b c`:                 {"a", "", "b c"},
+	} {
+		rest, kind, filename, named := formParameters(value)
+		if !named {
+			filename = "-"
+		}
+		if got := [3]string{rest, kind, filename}; got != want {
+			t.Errorf("%s: %q, not %q", value, got, want)
+		}
+	}
 }

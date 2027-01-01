@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/pborman/getopt/v2"
 	"github.com/pborman/options"
 
 	"github.com/goexvi-ctrl/smsh/shell"
@@ -60,7 +61,7 @@ func main() {
 	}
 
 	switch {
-	case opts.Command != "":
+	case getopt.IsSet('c'): // also with an empty command
 		if len(args) > 0 {
 			sh.SetArgs(args[0], args[1:]...)
 		}
@@ -71,7 +72,7 @@ func main() {
 			os.Exit(127)
 		}
 	default:
-		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		if isTerminal(os.Stdin) {
 			repl(sh, term, sio)
 		} else {
 			data, _ := io.ReadAll(os.Stdin)

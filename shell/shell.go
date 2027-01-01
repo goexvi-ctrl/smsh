@@ -43,9 +43,9 @@ type Shell struct {
 	loopDepth    int
 	condDepth    int // >0: inside a condition context (errexit suppressed)
 	interactive  bool
-	substStatus  int // exit status of the last command substitution
-	curBase      *IO // IO of the currently executing simple command, pre-redirection
-	execSwap     bool
+	substStatus  int  // exit status of the last command substitution
+	curBase      *IO  // IO of the currently executing simple command, pre-redirection
+	trapStatus   *int // while the EXIT trap runs, the status that the shell ends with
 	bgWG         *sync.WaitGroup
 	optIndex     int // getopts state
 	optSub       int
@@ -95,6 +95,8 @@ func New() *Shell {
 	if wd, err := os.Getwd(); err == nil {
 		s.vars["PWD"] = wd
 	}
+	s.unsetVar("OPTIND") // not one from outside
+	s.setVar("OPTIND", "1")
 	return s
 }
 
@@ -112,6 +114,8 @@ func (s *Shell) clone() *Shell {
 		traps:       map[string]string{},
 		interactive: s.interactive,
 		bgWG:        s.bgWG,
+		optIndex:    s.optIndex,
+		optSub:      s.optSub,
 		dir:         s.dir,
 		logical:     s.logical,
 		depth:       s.depth,
@@ -119,6 +123,9 @@ func (s *Shell) clone() *Shell {
 		ctx:         s.ctx,
 		running:     s.running,
 		term:        s.term,
+	}
+	if len(s.frames) > 0 {
+		n.frames = []frame{{}} // local still works, and the end of the copy undoes it
 	}
 	for k, v := range s.vars {
 		n.vars[k] = v
@@ -143,6 +150,9 @@ func (s *Shell) getVar(name string) (string, bool) {
 }
 
 func (s *Shell) setVar(name, val string) {
+	if name == "OPTIND" {
+		s.optSub = 0 // getopts starts at the beginning of an argument, also if it is the same
+	}
 	s.vars[name] = val
 }
 
@@ -265,9 +275,10 @@ func (s *Shell) runExitTrap(sio *IO) {
 		// A pipe without a reader ends the trap, and the stage that the trap
 		// is part of if it has not ended yet.
 		sio = sio.endingPipes(func(stage context.CancelFunc) { cancel(); stage() })
-		saved := s.status
+		saved, outer := s.status, s.trapStatus
+		s.trapStatus = &saved
 		err := s.runList(prog, sio)
-		s.status = saved
+		s.status, s.trapStatus = saved, outer
 		if ee, ok := err.(exitErr); ok {
 			s.status = ee.code // an exit in the trap has the last word
 		}

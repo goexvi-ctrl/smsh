@@ -83,6 +83,7 @@ func TestClosedPipe(t *testing.T) {
 		{"job", "{ " + loop + " & } | true; echo z", "z\n"},
 		{"job and wait", "{ " + loop + " & wait; echo a >f; } | head -n 1; cat f", "y\na\n"},
 		{"job writing elsewhere", "{ { sleep 0.05; echo a >f; } & } | true; wait; cat f", "a\n"},
+		{"job that outlives its stage", "{ (sleep 0.05; echo a) & } | cat; echo z", "a\nz\n"},
 		{"job in a trap", "(trap '" + loop + " &' EXIT; echo x) | true; echo z", "z\n"},
 
 		{"trap", "(trap 'echo a >f; echo b; echo c >>f' EXIT; " + loop + ") | head -n 1; cat f", "y\na\n"},
@@ -178,7 +179,7 @@ func TestHostClosedPipe(t *testing.T) {
 			"echo a; echo b; echo done >f",
 			"echo a | cat; echo done >f",
 			"echo a | { cat; echo b; echo done >f; }",
-			"(trap 'echo a; echo done >f' EXIT; echo b)",
+			"(trap 'echo a; echo done >f' EXIT; echo b; :)",
 		} {
 			dir := tempDir(t)
 			sh := inDir(t, dir)

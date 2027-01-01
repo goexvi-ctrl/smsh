@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	getopt "github.com/pborman/getopt/v2"
 )
 
 func init() {
@@ -101,6 +105,28 @@ func (o *textOut) finish(status int) int {
 	return status
 }
 
+// printed writes text, all the output of the command cmd, and returns its status.
+func printed(sio *IO, cmd, text string) int {
+	out := &textOut{sio: sio, cmd: cmd}
+	io.WriteString(out, text)
+	return out.finish(0)
+}
+
+// A decimal is the value of an option that is a whole number. An option of type
+// int would take 010 for 8.
+type decimal int
+
+func (d *decimal) Set(value string, _ getopt.Option) error {
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return fmt.Errorf("not a valid number: %s", value)
+	}
+	*d = decimal(n)
+	return nil
+}
+
+func (d *decimal) String() string { return strconv.Itoa(int(*d)) }
+
 // writeFailed reports err, from writing to what, and returns status 1. There
 // is no message if the reader has left, as in "cut -c 1 f | head", or if the
 // command was interrupted.
@@ -170,7 +196,7 @@ func (s *Shell) forEachInput(out *textOut, names []string, fn func(name string, 
 
 func biHead(s *Shell, sio *IO, args []string) int {
 	type headOpts struct {
-		Lines int `getopt:"-n=NUM number of lines to print"`
+		Lines decimal `getopt:"-n=NUM number of lines to print"`
 	}
 	opts := &headOpts{Lines: 10}
 	rest, ok := parseFlags("head", opts, args, sio)
@@ -188,7 +214,7 @@ func biHead(s *Shell, sio *IO, args []string) int {
 			fmt.Fprintf(out, "==> %s <==\n", name)
 		}
 		in := someLines(name, r)
-		for i := 0; i < opts.Lines && out.err == nil && in.next(); i++ {
+		for i := 0; i < int(opts.Lines) && out.err == nil && in.next(); i++ {
 			fmt.Fprintln(out, in.line)
 		}
 		return in.readErr()
@@ -236,7 +262,9 @@ func biUniq(s *Shell, sio *IO, args []string) int {
 }
 
 // parseRanges parses a cut -f/-c list like "1,3-5,7-".
-type cutRange struct{ lo, hi int } // 1-based, hi = -1 means open
+type cutRange struct{ lo, hi int } // 1-based
+
+const noEnd = math.MaxInt // the hi of a range without an end
 
 func parseRanges(spec string) ([]cutRange, error) {
 	var out []cutRange
@@ -245,7 +273,7 @@ func parseRanges(spec string) ([]cutRange, error) {
 		if part == "" {
 			continue
 		}
-		lo, hi := 1, -1
+		lo, hi := 1, noEnd
 		if idx := strings.IndexByte(part, '-'); idx >= 0 {
 			if idx > 0 {
 				n, err := strconv.Atoi(part[:idx])
@@ -268,6 +296,9 @@ func parseRanges(spec string) ([]cutRange, error) {
 			}
 			lo, hi = n, n
 		}
+		if lo < 1 || hi < 1 && hi != noEnd {
+			return nil, fmt.Errorf("bad range %q: the first is 1", part)
+		}
 		out = append(out, cutRange{lo, hi})
 	}
 	if len(out) == 0 {
@@ -278,7 +309,7 @@ func parseRanges(spec string) ([]cutRange, error) {
 
 func inRanges(rs []cutRange, i int) bool {
 	for _, r := range rs {
-		if i >= r.lo && (r.hi == -1 || i <= r.hi) {
+		if r.lo <= i && i <= r.hi {
 			return true
 		}
 	}
@@ -317,10 +348,12 @@ func biCut(s *Shell, sio *IO, args []string) int {
 		for out.err == nil && in.next() {
 			if opts.Chars != "" {
 				var b strings.Builder
-				for i, ch := range []rune(in.line) {
-					if inRanges(ranges, i+1) {
-						b.WriteRune(ch)
+				for i, line := 1, in.line; line != ""; i++ {
+					_, size := utf8.DecodeRuneInString(line) // 1 for a byte that is not UTF-8
+					if inRanges(ranges, i) {
+						b.WriteString(line[:size])
 					}
+					line = line[size:]
 				}
 				fmt.Fprintln(out, b.String())
 			} else {
@@ -398,11 +431,12 @@ func biTee(s *Shell, sio *IO, args []string) int {
 }
 
 func biBasename(s *Shell, sio *IO, args []string) int {
+	args = afterDashes(args)
 	if len(args) == 0 {
 		return errf(sio, "basename", "missing operand")
 	}
 	p := strings.TrimRight(args[0], "/")
-	if p == "" {
+	if p == "" && args[0] != "" {
 		p = "/"
 	}
 	if i := strings.LastIndexByte(p, '/'); i >= 0 && p != "/" {
@@ -411,26 +445,33 @@ func biBasename(s *Shell, sio *IO, args []string) int {
 	if len(args) > 1 && args[1] != p {
 		p = strings.TrimSuffix(p, args[1])
 	}
-	fmt.Fprintln(sio.out, p)
-	return 0
+	return printed(sio, "basename", p+"\n")
+}
+
+// afterDashes returns the arguments of a command without options, in which "--"
+// can come first as in others.
+func afterDashes(args []string) []string {
+	if len(args) > 0 && args[0] == "--" {
+		return args[1:]
+	}
+	return args
 }
 
 func biDirname(s *Shell, sio *IO, args []string) int {
+	args = afterDashes(args)
 	if len(args) == 0 {
 		return errf(sio, "dirname", "missing operand")
 	}
 	p := strings.TrimRight(args[0], "/")
 	i := strings.LastIndexByte(p, '/')
 	switch {
-	case p == "":
-		p = "/"
-	case i < 0:
+	case args[0] == "" || p != "" && i < 0:
 		p = "."
-	case i == 0:
-		p = "/"
 	default:
-		p = p[:i]
+		// "a//b" is in a.
+		if p = strings.TrimRight(p[:max(i, 0)], "/"); p == "" {
+			p = "/"
+		}
 	}
-	fmt.Fprintln(sio.out, p)
-	return 0
+	return printed(sio, "dirname", p+"\n")
 }

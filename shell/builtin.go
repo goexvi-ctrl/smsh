@@ -4,9 +4,13 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	getopt "github.com/pborman/getopt/v2"
 	"github.com/pborman/options"
@@ -109,8 +113,7 @@ done:
 	if newline && !stop {
 		out += "\n"
 	}
-	fmt.Fprint(sio.out, out)
-	return 0
+	return printed(sio, "echo", out)
 }
 
 // expandEscapes processes backslash escapes for echo -e and, with plain, for
@@ -194,23 +197,117 @@ func biPrintf(s *Shell, sio *IO, args []string) int {
 	if len(args) == 0 {
 		return errf(sio, "printf", "usage: printf format [arguments...]")
 	}
+	if args[0] == "--" && len(args) > 1 {
+		args = args[1:]
+	}
 	format := args[0]
 	args = args[1:]
-	for {
-		used, out := formatOnce(format, args)
-		fmt.Fprint(sio.out, out)
-		if used == 0 || used >= len(args) {
+	out := &textOut{sio: sio, cmd: "printf"}
+	status := 0
+	for out.err == nil {
+		used, text, bad, stop := formatOnce(format, args)
+		for _, err := range bad {
+			status = errf(sio, "printf", "%v", err)
+		}
+		io.WriteString(out, text)
+		if stop || used == 0 || used >= len(args) {
 			break
 		}
 		args = args[used:]
 	}
-	return 0
+	return out.finish(status)
 }
 
-// formatOnce applies the format once, returning how many args were consumed.
-func formatOnce(format string, args []string) (int, string) {
+// The numbers that printf takes, as in C.
+var (
+	wholeNumber = regexp.MustCompile(`^[-+]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)`)
+	realNumber  = regexp.MustCompile(`^[-+]?(?:` +
+		`0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)(?:[pP][-+]?[0-9]+)?|` +
+		`(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|` +
+		`(?i:infinity|inf|nan))`)
+)
+
+// numberIn returns the number that arg starts with, by the pattern re, or "0"
+// if there is none, and an error if that is not all of arg. An empty argument
+// is 0, and one that starts with a quotation mark the code of the character
+// after it.
+func numberIn(arg string, re *regexp.Regexp) (string, error) {
+	text := strings.TrimSpace(arg)
+	if text == "" {
+		return "0", nil
+	}
+	if text[0] == '\'' || text[0] == '"' {
+		r, size := utf8.DecodeRuneInString(text[1:])
+		if r == utf8.RuneError && size == 1 {
+			r = rune(text[1])
+		}
+		if size > 0 && 1+size == len(text) {
+			return strconv.Itoa(int(r)), nil
+		}
+	}
+	num := re.FindString(text)
+	var err error
+	if num != text {
+		what := "number"
+		if re == wholeNumber {
+			what = "whole number"
+		}
+		err = fmt.Errorf("%s: not a %s", arg, what)
+	}
+	if num == "" {
+		num = "0"
+	}
+	return num, err
+}
+
+// parsed returns err, or if there is none what was wrong with the value of arg.
+func parsed(arg string, err, valueErr error) error {
+	if err == nil && valueErr != nil {
+		err = fmt.Errorf("%s: number out of range", arg)
+	}
+	return err
+}
+
+// signed reads a number for %d. If it is too large, it is the largest one.
+func signed(arg string) (int64, error) {
+	num, err := numberIn(arg, wholeNumber)
+	n, perr := strconv.ParseInt(num, 0, 64)
+	return n, parsed(arg, err, perr)
+}
+
+// unsigned reads a number for %u, %o and %x, which print a negative one as the
+// unsigned number with the same 64 bits.
+func unsigned(arg string) (uint64, error) {
+	num, err := numberIn(arg, wholeNumber)
+	if num[0] == '-' {
+		n, perr := strconv.ParseInt(num, 0, 64)
+		return uint64(n), parsed(arg, err, perr)
+	}
+	n, perr := strconv.ParseUint(strings.TrimPrefix(num, "+"), 0, 64)
+	return n, parsed(arg, err, perr)
+}
+
+// float reads a number for %f, %e and %g.
+func float(arg string) (float64, error) {
+	num, err := numberIn(arg, realNumber)
+	if strings.ContainsAny(num, "xX") && !strings.ContainsAny(num, "pP") {
+		num += "p0" // which Go wants
+	}
+	f, perr := strconv.ParseFloat(num, 64)
+	return f, parsed(arg, err, perr)
+}
+
+// formatOnce applies the format once, returning how many args were consumed,
+// and what was wrong with the numbers among them. stop is true after a \c,
+// which ends the output.
+func formatOnce(format string, args []string) (used int, text string, bad []error, stop bool) {
 	var b strings.Builder
 	ai := 0
+	check := func(err error) {
+		if err != nil {
+			bad = append(bad, err)
+		}
+	}
 	nextArg := func() string {
 		if ai < len(args) {
 			a := args[ai]
@@ -226,7 +323,7 @@ func formatOnce(format string, args []string) (int, string) {
 			seg, n, stop := unescape(format[i:], false, true)
 			b.WriteString(seg)
 			if stop {
-				return ai, b.String()
+				return ai, b.String(), bad, true
 			}
 			i += n
 			continue
@@ -268,14 +365,21 @@ func formatOnce(format string, args []string) (int, string) {
 			arg = nextArg()
 		}
 		switch conv {
-		case 'd', 'i', 'u':
-			n, _ := strconv.ParseInt(strings.TrimSpace(arg), 0, 64)
+		case 'd', 'i':
+			n, err := signed(arg)
+			check(err)
+			fmt.Fprintf(&b, spec[:len(spec)-1]+"d", n)
+		case 'u':
+			n, err := unsigned(arg)
+			check(err)
 			fmt.Fprintf(&b, spec[:len(spec)-1]+"d", n)
 		case 'o', 'x', 'X':
-			n, _ := strconv.ParseInt(strings.TrimSpace(arg), 0, 64)
-			fmt.Fprintf(&b, spec[:len(spec)-1]+string(conv), n)
+			n, err := unsigned(arg)
+			check(err)
+			fmt.Fprintf(&b, spec, n)
 		case 'e', 'E', 'f', 'g', 'G':
-			f, _ := strconv.ParseFloat(strings.TrimSpace(arg), 64)
+			f, err := float(arg)
+			check(err)
 			fmt.Fprintf(&b, spec, f)
 		case 'c':
 			if arg != "" {
@@ -285,7 +389,7 @@ func formatOnce(format string, args []string) (int, string) {
 			seg, stop := expandEscapes(arg, true)
 			b.WriteString(seg)
 			if stop {
-				return ai, b.String()
+				return ai, b.String(), bad, true
 			}
 		case 's':
 			fmt.Fprintf(&b, spec, arg)
@@ -294,11 +398,14 @@ func formatOnce(format string, args []string) (int, string) {
 		}
 		i = j + 1
 	}
-	return ai, b.String()
+	return ai, b.String(), bad, false
 }
 
 func biExit(s *Shell, sio *IO, args []string) int {
 	code := s.status
+	if s.trapStatus != nil {
+		code = *s.trapStatus // "trap 'rm -f tmp; exit' EXIT" hides no failure
+	}
 	if len(args) > 0 {
 		if n, err := strconv.Atoi(args[0]); err == nil {
 			code = n & 0xff
@@ -327,7 +434,8 @@ func biBreak(s *Shell, sio *IO, args []string) int {
 	if s.loopDepth == 0 {
 		return 0
 	}
-	panic(breakErr{n})
+	s.status = 0
+	panic(breakErr{min(n, s.loopDepth)})
 }
 
 func biContinue(s *Shell, sio *IO, args []string) int {
@@ -340,7 +448,8 @@ func biContinue(s *Shell, sio *IO, args []string) int {
 	if s.loopDepth == 0 {
 		return 0
 	}
-	panic(continueErr{n})
+	s.status = 0
+	panic(continueErr{min(n, s.loopDepth)})
 }
 
 func biShift(s *Shell, sio *IO, args []string) int {
@@ -552,26 +661,17 @@ func biRead(s *Shell, sio *IO, args []string) int {
 		var part string
 		part, err = readLine(sio.in)
 		line += part
-		if !opts.Raw && strings.HasSuffix(part, "\\") && !strings.HasSuffix(part, "\\\\") && err == nil {
+		slashes := len(part) - len(strings.TrimRight(part, "\\"))
+		if !opts.Raw && slashes%2 == 1 && err == nil {
 			line = line[:len(line)-1]
 			continue
 		}
 		break
 	}
-	if !opts.Raw {
-		var b strings.Builder
-		for i := 0; i < len(line); i++ {
-			if line[i] == '\\' && i+1 < len(line) {
-				i++
-			}
-			b.WriteByte(line[i])
-		}
-		line = b.String()
-	}
 	if len(rest) == 0 {
 		rest = []string{"REPLY"}
 	}
-	fields := splitIFSN(line, s.ifs(), len(rest))
+	fields := splitIFSN(line, s.ifs(), len(rest), !opts.Raw)
 	for i, name := range rest {
 		if !validName(name) {
 			return errf(sio, "read", "%q: not a valid name", name)
@@ -592,56 +692,85 @@ func biRead(s *Shell, sio *IO, args []string) int {
 	return 0
 }
 
-// splitIFSN splits line into at most n fields; the last field receives the
-// remainder of the line (with leading/trailing IFS whitespace trimmed).
-func splitIFSN(line, ifs string, n int) []string {
-	ws := ""
-	for _, r := range ifs {
-		if r == ' ' || r == '\t' || r == '\n' {
-			ws += string(r)
+// splitIFSN splits line into at most n fields for read. A field ends at blanks
+// that are in ifs, with at most one other character of ifs among them. The last
+// field is all that is left, without the blanks at its end, and if it has only one
+// field, without what ends that. With escapes, a backslash is taken off, and
+// makes the character after it an ordinary one.
+func splitIFSN(line, ifs string, n int, escapes bool) []string {
+	const (
+		text = iota
+		blank
+		mark // another character of ifs
+	)
+	type char struct {
+		s    string
+		kind int
+	}
+	var chars []char
+	for i := 0; i < len(line); {
+		escaped := escapes && line[i] == '\\' && i+1 < len(line)
+		if escaped {
+			i++
 		}
+		_, size := utf8.DecodeRuneInString(line[i:])
+		c := char{s: line[i : i+size]}
+		if !escaped && strings.Contains(ifs, c.s) {
+			c.kind = mark
+			if strings.Contains(" \t\n", c.s) {
+				c.kind = blank
+			}
+		}
+		chars = append(chars, c)
+		i += size
 	}
-	trim := func(s string) string {
-		return strings.Trim(s, ws)
+	skip := func(i, kind int) int {
+		for i < len(chars) && chars[i].kind == kind {
+			i++
+		}
+		return i
 	}
-	if n <= 1 {
-		return []string{trim(line)}
+	// field returns where the field at i ends, and where the next one begins.
+	field := func(i int) (end, next int) {
+		end = skip(i, text)
+		next = skip(end, blank)
+		if next < len(chars) && chars[next].kind == mark {
+			next = skip(next+1, blank)
+		}
+		return end, next
+	}
+	join := func(from, to int) string {
+		var b strings.Builder
+		for _, c := range chars[from:to] {
+			b.WriteString(c.s)
+		}
+		return b.String()
 	}
 	var out []string
-	rest := line
-	for len(out) < n-1 {
-		rest = strings.TrimLeft(rest, ws)
-		if rest == "" {
-			break
-		}
-		idx := strings.IndexAny(rest, ifs)
-		if idx < 0 {
-			out = append(out, rest)
-			rest = ""
-			break
-		}
-		out = append(out, rest[:idx])
-		rest = rest[idx+1:]
+	at := skip(0, blank)
+	for len(out) < n-1 && at < len(chars) {
+		end, next := field(at)
+		out = append(out, join(at, end))
+		at = next
 	}
-	rest = trim(rest)
-	if rest != "" || len(out) < n {
-		if len(out) == n-1 && rest != "" {
-			out = append(out, rest)
-		} else if rest != "" {
-			out = append(out, rest)
+	if at < len(chars) {
+		end, next := field(at)
+		if next < len(chars) {
+			for end = len(chars); chars[end-1].kind == blank; end-- {
+			}
 		}
+		out = append(out, join(at, end))
 	}
 	return out
 }
 
 func biEval(s *Shell, sio *IO, args []string) int {
-	src := strings.Join(args, " ")
-	if strings.TrimSpace(src) == "" {
-		return 0
-	}
-	prog, err := s.parse(src)
+	prog, err := s.parse(strings.Join(args, " "))
 	if err != nil {
 		return errf(sio, "eval", "%v", err)
+	}
+	if len(prog.AndOrs) == 0 {
+		return 0 // not the status before it
 	}
 	if rerr := s.runList(prog, sio); rerr != nil {
 		panic(rerr)
@@ -664,12 +793,17 @@ func biSource(s *Shell, sio *IO, args []string) int {
 	if perr != nil {
 		return errf(sio, ".", "%s: %v", args[0], perr)
 	}
+	if len(prog.AndOrs) == 0 {
+		return 0
+	}
 	oldParams := s.params
 	if len(args) > 1 {
 		s.params = args[1:]
 	}
 	rerr := s.runList(prog, sio)
-	s.params = oldParams
+	if len(args) > 1 {
+		s.params = oldParams // otherwise a set or shift in the file stays
+	}
 	if rerr != nil {
 		if re, ok := rerr.(returnErr); ok {
 			return re.code
@@ -739,15 +873,22 @@ func biExec(s *Shell, sio *IO, args []string) int {
 	}
 	if s.curBase != nil {
 		*s.curBase = *sio.unwrapped()
-		s.execSwap = true
 	}
 	return 0
 }
 
 func biTrap(s *Shell, sio *IO, args []string) int {
+	if len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' {
+		if args[0] != "--" {
+			// It is no command, and would replace the one that is set.
+			errf(sio, "trap", "unknown option: %s", args[0])
+			return 2
+		}
+		args = args[1:]
+	}
 	if len(args) == 0 {
-		for sig, cmd := range s.traps {
-			fmt.Fprintf(sio.out, "trap -- %s %s\n", quoteVal(cmd), sig)
+		for _, sig := range slices.Sorted(maps.Keys(s.traps)) {
+			fmt.Fprintf(sio.out, "trap -- %s %s\n", quoteVal(s.traps[sig]), sig)
 		}
 		return 0
 	}
@@ -816,8 +957,13 @@ func biGetopts(s *Shell, sio *IO, args []string) int {
 		s.optIndex = optind
 		s.optSub = 0
 	}
-	done := func() int {
+	setIndex := func() {
+		sub := s.optSub // which setting OPTIND resets
 		s.setVar("OPTIND", strconv.Itoa(s.optIndex))
+		s.optSub = sub
+	}
+	done := func() int {
+		setIndex()
 		s.unsetVar("OPTARG")
 		s.setVar(name, "?")
 		return 1
@@ -826,6 +972,9 @@ func biGetopts(s *Shell, sio *IO, args []string) int {
 		return done()
 	}
 	arg := params[s.optIndex-1]
+	if s.optSub >= len(arg) {
+		s.optSub = 0 // these are other arguments than last time
+	}
 	if s.optSub == 0 {
 		if arg == "--" {
 			s.optIndex++
@@ -852,7 +1001,7 @@ func biGetopts(s *Shell, sio *IO, args []string) int {
 			s.unsetVar("OPTARG")
 			fmt.Fprintf(sio.err, "%s: illegal option -- %c\n", s.name0, c)
 		}
-		s.setVar("OPTIND", strconv.Itoa(s.optIndex))
+		setIndex()
 		return 0
 	}
 	if idx+1 < len(optstring) && optstring[idx+1] == ':' {
@@ -873,7 +1022,7 @@ func biGetopts(s *Shell, sio *IO, args []string) int {
 				s.setVar(name, "?")
 				fmt.Fprintf(sio.err, "%s: option requires an argument -- %c\n", s.name0, c)
 			}
-			s.setVar("OPTIND", strconv.Itoa(s.optIndex))
+			setIndex()
 			return 0
 		}
 		s.setVar("OPTARG", optarg)
@@ -881,6 +1030,6 @@ func biGetopts(s *Shell, sio *IO, args []string) int {
 		s.unsetVar("OPTARG")
 	}
 	s.setVar(name, string(c))
-	s.setVar("OPTIND", strconv.Itoa(s.optIndex))
+	setIndex()
 	return 0
 }

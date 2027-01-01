@@ -1,6 +1,7 @@
 package netcmd
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -47,7 +48,7 @@ func runFTP(c *command, args []string) int {
 		return statusUsage
 	}
 	if len(rest) > 2 {
-		c.errorf("usage: ftp [-ainvV] [-P port] [[user@]host [port]]")
+		c.errorf("usage: ftp [-ainpvV] [-P port] [[user@]host [port]]")
 		return statusUsage
 	}
 	if len(rest) > 0 && hasScheme.MatchString(rest[0]) {
@@ -336,7 +337,12 @@ func init() {
 		"quit": {"", "end ftp", 0, 0, true, func(s *ftpSession, _ []string) error { s.left = true; return nil }},
 		"quote": {"command ...", "send a command of the protocol", 1, -1, false, func(s *ftpSession, args []string) error {
 			s.conn.kind = "" // it may have been a TYPE
-			return told()(s, args)
+			_, _, err := s.conn.cmd(args...)
+			if err == nil && !s.verbose {
+				// All of it, as what it is for is often an answer of several lines.
+				fmt.Fprintln(s.out, strings.Join(s.conn.answer, "\n"))
+			}
+			return err
 		}},
 		"reget": {"name [file]", "get the rest of a file", 1, 2, false,
 			func(s *ftpSession, args []string) error { return s.getAs(args, true) }},
@@ -378,26 +384,31 @@ func onOff(on bool) string {
 	return "off"
 }
 
-// findFTP finds a command by its name or the start of it, if no other has that.
+// findFTP finds a command by one of its names or the start of it, if no other has
+// that.
 func findFTP(typed string) (string, *ftpCommand, error) {
 	name := strings.ToLower(typed)
-	if real, ok := ftpAliases[name]; ok {
-		name = real
-	}
+	real := func(name string) string { return cmp.Or(ftpAliases[name], name) }
+	name = real(name)
 	if cmd := ftpCommands[name]; cmd != nil {
 		return name, cmd, nil
 	}
 	var found []string
-	for _, full := range slices.Sorted(maps.Keys(ftpCommands)) {
+	several := false
+	names := slices.AppendSeq(slices.Collect(maps.Keys(ftpCommands)), maps.Keys(ftpAliases))
+	slices.Sort(names)
+	for _, full := range names {
 		if strings.HasPrefix(full, name) {
 			found = append(found, full)
+			several = several || real(full) != real(found[0])
 		}
 	}
-	switch len(found) {
-	case 0:
+	if len(found) == 0 {
 		return "", nil, fmt.Errorf("%s: no such command; help lists them", typed)
-	case 1:
-		return found[0], ftpCommands[found[0]], nil
+	}
+	if !several {
+		name = real(found[0])
+		return name, ftpCommands[name], nil
 	}
 	return "", nil, fmt.Errorf("%s: this can be %s", typed, strings.Join(found, ", "))
 }

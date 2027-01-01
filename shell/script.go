@@ -169,14 +169,17 @@ func (s *Shell) runScript(file, src string, args []string, sio *IO) error {
 		s.name0, s.params, s.opts, s.traps = was.name0, was.params, was.opts, was.traps
 		s.aliases, s.aliasChanges = was.aliases, was.aliasChanges
 		s.frames, s.loopDepth, s.condDepth = was.frames, was.loopDepth, was.condDepth
-		s.interactive, s.optIndex, s.optSub = was.interactive, was.optIndex, was.optSub
+		s.interactive, s.trapStatus = was.interactive, was.trapStatus
 		s.restoreVar("OPTIND", wasOptind)
+		s.optIndex, s.optSub = was.optIndex, was.optSub
 	}()
 	s.name0, s.params, s.opts, s.traps = file, args, Options{}, map[string]string{}
 	s.aliases = map[string]string{}
 	s.frames, s.loopDepth, s.condDepth = nil, 0, 0
-	s.interactive, s.optIndex, s.optSub = false, 0, 0
+	s.interactive, s.trapStatus = false, nil
 	s.unsetVar("OPTIND")
+	s.setVar("OPTIND", "1")
+	s.optIndex = 0
 
 	s.status = 0
 	own := *sio // an exec in the script redirects the script

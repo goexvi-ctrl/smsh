@@ -301,6 +301,9 @@ func (w *wget) target(d *download) *wgetError {
 		}
 	} else {
 		d.out.name = filepath.Join(w.Dir, wgetName(d.url))
+		if d.out.name == "-" {
+			d.out.name = "./-" // a file, and not standard output
+		}
 	}
 	if d.out.stdout() || w.Spider {
 		return nil

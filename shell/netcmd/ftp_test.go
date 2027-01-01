@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/goexvi-ctrl/smsh/shell"
 )
@@ -106,6 +107,8 @@ func (s *ftpServer) serve(conn net.Conn) {
 			say("230 Hello")
 		case "TYPE", "NOOP":
 			say("200 OK")
+		case "HELP":
+			say("214-These:\r\n PWD\r\n214 End")
 		case "PWD":
 			say(fmt.Sprintf("257 %q", dir))
 		case "CWD", "CDUP":
@@ -309,6 +312,7 @@ func TestFTP(t *testing.T) {
 			"ftp: /none: no such file or directory\nftp: foo: no such command; help lists them\n" +
 				"ftp: m: this can be mdelete, mget, mkdir, modtime, mput\nftp: usage: get name [file]\n" +
 				"ftp: none: no such file or directory\nftp: a \" has no end\n1\n"},
+		{"-a", "quote HELP\nquote PWD", "These:\n PWD\nEnd\n\"/\"\n0\n"},
 		{"-a", "close\npwd\nopen 127.0.0.1 " + s.port() + "\npwd", "ftp: pwd: not connected; open comes first\n\"/\"\n1\n"},
 		{"-av", "pwd", "220-Welcome\n 220 is not the end\n220 Ready\n331 Password?\n230 Hello\n257 \"/\"\n221 Bye\n0\n"},
 	} {
@@ -483,5 +487,40 @@ func TestLineEnds(t *testing.T) {
 	got, err := io.ReadAll(&toCRLF{r: strings.NewReader("a\nb\r\n\nc")})
 	if string(got) != "a\r\nb\r\n\r\nc" || err != nil {
 		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestFindFTP(t *testing.T) {
+	for typed, want := range map[string]string{
+		"by": "quit", "ex": "quit", "di": "this can be dir, disconnect", "dir": "ls", "de": "delete", "disc": "close",
+		"d": "this can be delete, dir, disconnect", "i": "binary", "b": "this can be bi, binary, bye", "se": "put",
+		"get": "get", "REC": "get", "bi": "binary", "x": "no such command",
+	} {
+		name, cmd, err := findFTP(typed)
+		if err == nil && (name != want || cmd != ftpCommands[want]) || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %s, %v, not %s", typed, name, err, want)
+		}
+	}
+}
+
+// A server that takes the connection and then says nothing.
+func TestFTPSilent(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	sh, _ := newShell(t)
+	done := make(chan string, 1)
+	go func() {
+		done <- printed(sh, "curl --connect-timeout 0.1 ftp://"+l.Addr().String()+"/; echo $?; wget -q -t 1 -T 0.1 ftp://"+l.Addr().String()+"/a; echo $?")
+	}()
+	select {
+	case got := <-done:
+		if got != "curl: (28) Timed out\n28\n4\n" {
+			t.Errorf("prints %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("still waiting")
 	}
 }

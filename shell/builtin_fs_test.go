@@ -368,3 +368,58 @@ func TestInterruptCopy(t *testing.T) {
 		t.Errorf("mv: the source is %v, %v", fi, err)
 	}
 }
+
+func TestLnForce(t *testing.T) {
+	runFsTests(t, []fsTest{
+		{"echo a >a; ln -f a a", "ln: a: a file cannot be replaced by a link to itself\n", 1, "a=a"},
+		{"echo a >a; ln -sf a a", "ln: a: a file cannot be replaced by a link to itself\n", 1, "a=a"},
+		{"echo a >a; ln -sf ./a ./a", "ln: ./a: a file cannot be replaced by a link to itself\n", 1, "a=a"},
+		{"echo b >b; ln -f nofile b", "ln: no such file or directory\n", 1, "b=b"},
+		{"mkdir d; echo b >b; ln -f d b 2>/dev/null", "", 1, "b=b d/"},
+		{"mkdir -p d/e; ln -sf e d", "ln: d/e: is a directory\n", 1, "d/ d/e/"},
+		{"echo a >a; echo b >b; ln -f a b; echo c >a", "", 0, "a=c b=c"},
+		{"echo a >a; ln a b; ln -f a b", "", 0, "a=a b=a"},
+		{"echo a >a; ln a b; ln -sf a b", "", 0, "a=a b->a"},
+		{"echo a >a; echo b >b; ln -sf a b", "", 0, "a=a b->a"},
+		{"ln -s x a; ln -sf y a", "", 0, "a->y"},
+		{"ln -sf new a", "", 0, "a->new"},
+		{"mkdir d; echo a >a; echo b >d/a; ln -f a d", "", 0, "a=a d/ d/a=a"},
+		{"echo a >a; echo b >b; ln a b", "ln: file exists\n", 1, "a=a b=b"},
+	})
+}
+
+func TestMvOtherSpelling(t *testing.T) {
+	dir := tempDir(t)
+	if err := os.Mkdir(filepath.Join(dir, "Photos"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "photos")); err != nil {
+		t.Skip("here these are two names")
+	}
+	sh := inDir(t, dir)
+	if got := output(sh, "mv Photos photos; echo $?; ls; mv photos/ PHOTOS; ls; mv PHOTOS PHOTOS 2>/dev/null; echo $?"); got != "0\nphotos\nPHOTOS\n1\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRmForce(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may remove everything")
+	}
+	runFsTests(t, []fsTest{
+		{"rm -f none none/a", "", 0, ""},
+		{"echo a >a; rm -f a/b a", "", 0, ""},
+		{"mkdir d; echo a >d/a; chmod 555 d; rm -f d/a; echo $?; chmod 777 d", "rm: d/a: permission denied\n1\n", 0, "d/ d/a=a"},
+		{"mkdir d; echo a >d/a; chmod 555 d; rm -rf d 2>/dev/null; echo $?; chmod 777 d", "1\n", 0, "d/ d/a=a"},
+		{"mkdir d; rm -f d", "rm: d: is a directory\n", 1, "d/"},
+	})
+}
+
+func TestNoOptions(t *testing.T) {
+	runFsTests(t, []fsTest{
+		{"mkdir ./-a b; rmdir -- -a b", "", 0, ""},
+		{"echo a >a; chmod -- 600 a; ls -l a | cut -c 1-10", "-rw-------\n", 0, "a=a"},
+		{"mkdir b; rmdir -p b 2>/dev/null", "", 2, "b/"},
+		{"mkdir b; chmod -R 700 b 2>/dev/null", "", 2, "b/"},
+	})
+}
