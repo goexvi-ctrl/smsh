@@ -74,6 +74,7 @@ Main entry points:
     sh.SetContext / Context           what ends the shell and all it runs
     sh.Interrupt()                    stop the running command, as ^C does
     sh.SetTerminal(t)                 a screen and a keyboard, for more and ls
+    shell.RegisterTelnet(dial)        the command telnet
     shell.RegisterFolders(f)          the command addfolder, for iOS
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
@@ -193,6 +194,19 @@ A terminal emulator does.  For a view that can only add text at its end, leave
 out `SetTerminal`.  Scripts can still use `more` then, but it does no more than
 `cat`.  If you would rather not offer it, call
 `shell.UnregisterBuiltin("more")` before the first shell.
+
+### telnet
+
+The shell uses no network unless you call `shell.RegisterTelnet(nil)` before the
+first one.  That adds [`telnet`](MANUAL.md#telnet).  Give it a function in place of
+`nil` to make the connections yourself: it gets the context of the shell, and the
+`Close` of the connection that it returns tells you when the command is done with
+it.
+
+At a terminal `telnet` needs a `shell.ModeTerminal`, which is a `Terminal` with two
+more methods.  `Input(mode)` is `Keys` for lines that are shown, lines that are
+not, or raw keys, and `Resized(f)` reports a new size.  With any other `Terminal`, or
+none, `telnet` treats its input as a pipe.
 
 ### Files in iCloud
 
@@ -454,7 +468,8 @@ A process can have any number of shells, each in a goroutine of its own and with
   app has to declare the category for file timestamps in its privacy manifest,
   `PrivacyInfo.xcprivacy`.
 * It neither starts programs nor loads code or uses the network, except for what
-  your own commands do.
+  your own commands do, and `telnet` if you add it.  For addresses on the local
+  network iOS asks the user, with the text of `NSLocalNetworkUsageDescription`.
 
 ### Updating
 
@@ -486,7 +501,7 @@ describes all of it, with examples, and lists the differences from ksh.
 ## Layout
 
     main.go                entry point, -c / script / interactive REPL
-    terminal.go            ^C at the terminal, and its keys for more
+    terminal.go            ^C at the terminal, and its modes for more and telnet
     shell/api.go           the exported API (New, IO, Run, REPL, ...)
     shell/startup.go       $HOME/.smshrc
     shell/script.go        scripts found along $PATH
