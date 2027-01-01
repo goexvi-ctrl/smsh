@@ -450,7 +450,7 @@ func (w *wget) body() (method string, b *body, err error) {
 
 // http carries out one try with HTTP.
 func (w *wget) http(d *download) *wgetError {
-	r := &request{url: d.url, header: http.Header{}, most: w.MaxRedirect, jar: w.jar,
+	r := &request{url: d.url, header: http.Header{}, follow: true, most: w.MaxRedirect, jar: w.jar,
 		allowed: func(string) bool { return true }}
 	var err error
 	if r.method, r.body, err = w.body(); err != nil {

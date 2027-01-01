@@ -90,10 +90,17 @@ func printable(text string) string {
 // Unlike with the other commands of the shell, options can come after the
 // arguments too, as in "curl URL -o file".
 func (c *command) parse(opts any, parameters string, args []string) (rest []string, ok bool) {
+	ok = c.parseInto(opts, parameters, args, &rest)
+	return rest, ok
+}
+
+// parseInto is parse, but appends the arguments to rest as it gets to them, so
+// that an option can do so too, in its turn.
+func (c *command) parseInto(opts any, parameters string, args []string, rest *[]string) bool {
 	set := getopt.New()
 	if err := options.RegisterSet(c.name, opts, set); err != nil {
 		c.errorf("%v", err)
-		return nil, false
+		return false
 	}
 	set.SetParameters(parameters)
 	set.VisitAll(func(o getopt.Option) {
@@ -105,13 +112,14 @@ func (c *command) parse(opts any, parameters string, args []string) (rest []stri
 		if err := set.Getopt(append([]string{c.name}, args...), nil); err != nil {
 			c.errorf("%v", err)
 			set.PrintUsage(c.err)
-			return nil, false
+			return false
 		}
 		args = set.Args()
 		if len(args) == 0 || set.State() == getopt.DashDash {
-			return append(rest, args...), true
+			*rest = append(*rest, args...)
+			return true
 		}
-		rest = append(rest, args[0])
+		*rest = append(*rest, args[0])
 		args = args[1:]
 	}
 }

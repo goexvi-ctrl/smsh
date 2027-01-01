@@ -93,6 +93,16 @@ func (r *curlRemote) Set(string, getopt.Option) error {
 func (r *curlRemote) String() string { return "" }
 func (r *curlRemote) isFlag()        {}
 
+// curlArg is --url, which takes its turn with the URLs alone.
+type curlArg struct{ to *[]string }
+
+func (a *curlArg) Set(value string, _ getopt.Option) error {
+	*a.to = append(*a.to, value)
+	return nil
+}
+
+func (a *curlArg) String() string { return "" }
+
 type curlOptions struct {
 	Append          bool       `getopt:"--append -a add to the file when uploading with FTP"`
 	Agent           text       `getopt:"--user-agent=NAME -A the User-Agent to send"`
@@ -152,7 +162,7 @@ type curlOptions struct {
 	Silent          bool       `getopt:"--silent -s print neither progress nor errors"`
 	TLS12           bool       `getopt:"--tlsv1.2 -- use TLS 1.2 or later (always so)"`
 	Upload          string     `getopt:"--upload-file=FILE -T send FILE, or - for standard input"`
-	URL             list       `getopt:"--url=URL the same as URL alone"`
+	URL             curlArg    `getopt:"--url=URL the same as URL alone"`
 	User            string     `getopt:"--user=USER:PASSWORD -u log in"`
 	Verbose         bool       `getopt:"--verbose -v show the headers in both directions"`
 	WriteOut        string     `getopt:"--write-out=FORMAT -w print this at the end, such as %{http_code}"`
@@ -165,6 +175,11 @@ type curl struct {
 	data    []curlPart
 	form    []curlPart
 	targets []curlPart
+	urls    []string
+	posted  string        // what the options for data come to
+	format  string        // of -w
+	once    map[int]*body // by the part of the form, or -1 for -T: what is kept for the next request
+	dump    *output       // for -D, or nil
 	network *network
 	trans   *http.Transport
 	cookies string     // those of -b itself
@@ -175,7 +190,7 @@ type curl struct {
 }
 
 func runCurl(c *command, args []string) int {
-	u := &curl{command: c}
+	u := &curl{command: c, once: map[int]*body{}}
 	u.curlOptions = curlOptions{
 		MaxRedirs:     50,
 		Data:          curlData{"data", &u.data},
@@ -188,18 +203,21 @@ func runCurl(c *command, args []string) int {
 		FormString:    curlData{"string", &u.form},
 		Output:        curlData{"file", &u.targets},
 		RemoteName:    curlRemote{&u.targets},
+		URL:           curlArg{&u.urls},
 	}
-	urls, ok := c.parse(&u.curlOptions, "url ...", args)
-	if !ok {
+	if !c.parseInto(&u.curlOptions, "url ...", args, &u.urls) {
 		return curlUsage
 	}
-	urls = append(u.URL, urls...)
-	if err := u.prepare(urls); err != nil {
+	if err := u.prepare(); err != nil {
 		return u.failed(err)
 	}
 	defer u.trans.CloseIdleConnections()
+	if u.DumpHeader != "" {
+		u.dump = &output{c: c, name: u.DumpHeader, flags: os.O_TRUNC}
+		defer u.dump.close(time.Time{})
+	}
 	status := 0
-	for i, arg := range urls {
+	for i, arg := range u.urls {
 		status = u.one(i, arg)
 		if c.ctx.Err() != nil {
 			break
@@ -224,15 +242,16 @@ func (u *curl) failed(err *curlError) int {
 }
 
 // prepare checks the options and sets up what all transfers need.
-func (u *curl) prepare(urls []string) *curlError {
+func (u *curl) prepare() *curlError {
 	sends := 0
-	for _, given := range []bool{u.Head, len(u.data) > 0 && !u.Get, len(u.form) > 0, u.Upload != ""} {
+	inURL := u.Get && len(u.data) > 0 // which goes with -I, but not with the others
+	for _, given := range []bool{u.Head && !inURL, len(u.data) > 0, len(u.form) > 0, u.Upload != ""} {
 		if given {
 			sends++
 		}
 	}
 	switch {
-	case len(urls) == 0:
+	case len(u.urls) == 0:
 		return curlErr(curlUsage, "no URL given")
 	case sends > 1:
 		return curlErr(curlUsage, "only one of -I, -d, -F and -T can be used")
@@ -250,7 +269,7 @@ func (u *curl) prepare(urls []string) *curlError {
 		if !ok {
 			return curlErr(curlUsage, "--proto: write a list with = before it, such as =https")
 		}
-		only := strings.Split(names, ",")
+		only := strings.Split(strings.ToLower(names), ",")
 		u.allowed = func(scheme string) bool { return slices.Contains(only, scheme) }
 	}
 	if u.User != "" {
@@ -265,6 +284,9 @@ func (u *curl) prepare(urls []string) *curlError {
 	if err := u.takeCookies(); err != nil {
 		return err
 	}
+	if err := u.takeTexts(); err != nil {
+		return err
+	}
 	u.network = &network{
 		v4: u.IPv4, v6: u.IPv6, connect: seconds(u.ConnectTimeout), insecure: u.Insecure, cacert: u.CACert,
 		gzip: u.Compressed, http1: u.HTTP1, proxy: u.Proxy, noProxy: u.NoProxy,
@@ -275,6 +297,22 @@ func (u *curl) prepare(urls []string) *curlError {
 	var err error
 	if u.trans, err = u.transport(u.network); err != nil {
 		return curlErr(curlUsage, "%v", err)
+	}
+	return nil
+}
+
+// takeTexts reads the data of -d and the format of -w, which are the same for all
+// transfers.
+func (u *curl) takeTexts() (err *curlError) {
+	if u.posted, err = u.postData(); err != nil {
+		return err
+	}
+	u.format = u.WriteOut
+	if name, ok := strings.CutPrefix(u.format, "@"); ok {
+		var err error
+		if u.format, err = u.contents(name); err != nil {
+			return curlErr(curlRead, "-w: %v", err)
+		}
 	}
 	return nil
 }
@@ -313,18 +351,23 @@ func (u *curl) takeCookies() *curlError {
 
 // A curlResult is what -w can print.
 type curlResult struct {
-	arg      string // the URL as typed
-	url      *url.URL
-	method   string
+	arg    string // the URL as typed
+	url    *url.URL
+	method string
+	out    *output
+	err    *curlError
+	last   bool // there is no further try after this one
+	*curlTry
+}
+
+// A curlTry is what there is to know of one try. The next one gets its own.
+type curlTry struct {
 	resp     *http.Response
 	code     int // of HTTP or FTP
 	hops     int
-	out      *output
 	headers  int64
 	uploaded atomic.Int64
 	modified time.Time // of the document
-	err      *curlError
-	last     bool // there is no further try after this one
 
 	start, end time.Time
 	first      time.Duration // until the first byte came
@@ -338,7 +381,7 @@ type curlResult struct {
 
 // one transfers the i-th URL.
 func (u *curl) one(i int, arg string) int {
-	res := &curlResult{arg: arg, out: &output{c: u.command, name: "-"}}
+	res := &curlResult{arg: arg, out: &output{c: u.command, name: "-"}, curlTry: &curlTry{}}
 	res.err = u.fetch(i, arg, res)
 	var modified time.Time
 	if u.RemoteTime && res.err == nil {
@@ -354,7 +397,7 @@ func (u *curl) one(i int, arg string) int {
 			u.failed(res.err)
 		}
 	}
-	if u.WriteOut != "" {
+	if u.format != "" {
 		u.writeOut(res)
 	}
 	return status
@@ -390,17 +433,21 @@ func (u *curl) fetch(i int, arg string, res *curlResult) *curlError {
 	}
 	wait := time.Second
 	for try := 0; ; try++ {
-		res.start, res.last = time.Now(), try >= u.Retry
+		res.curlTry, res.last = &curlTry{start: time.Now()}, try >= u.Retry
 		cerr = u.attempt(at, offset, res)
 		res.end = time.Now()
-		if cerr == nil || res.last || !(cerr.again || u.RetryAll) || u.ctx.Err() != nil || res.out.err != nil {
+		if cerr == nil || res.last || cerr.status == curlRewind || !(cerr.again || u.RetryAll) || u.ctx.Err() != nil || res.out.err != nil {
 			return cerr
 		}
-		if res.out.size > 0 {
-			// Start the file again. What is printed cannot be taken back.
-			if res.out.stdout() || offset > 0 {
-				return cerr
+		if res.out.size > 0 && (res.out.stdout() || offset > 0) {
+			return cerr // what is printed cannot be taken back
+		}
+		for _, b := range u.once {
+			if b.used.Load() {
+				return curlErr(curlRewind, "%s; %v", cerr.text, errOnce)
 			}
+		}
+		if res.out.size > 0 { // start the file again
 			res.out.close(time.Time{})
 			*res.out = output{c: u.command, name: res.out.name, flags: res.out.flags, dirs: res.out.dirs}
 		}
@@ -419,7 +466,6 @@ func (u *curl) fetch(i int, arg string, res *curlResult) *curlError {
 			return cerr
 		}
 		wait = min(2*wait, 10*time.Minute)
-		res.resp, res.code, res.hops = nil, 0, 0
 	}
 }
 
@@ -515,7 +561,7 @@ func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 		jar: u.jar,
 	}
 	if u.Location || u.LocationTrusted {
-		r.most = u.MaxRedirs
+		r.follow, r.most = true, u.MaxRedirs
 	}
 	r.header.Set("Accept", "*/*")
 	r.header.Set("User-Agent", "curl/8 (smsh)")
@@ -538,10 +584,7 @@ func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 	var err *curlError
 	switch {
 	case len(u.data) > 0:
-		var data string
-		if data, err = u.postData(); err != nil {
-			return nil, err
-		}
+		data := u.posted
 		kind := "application/x-www-form-urlencoded"
 		if slices.ContainsFunc(u.data, func(p curlPart) bool { return p.kind == "json" }) {
 			kind = "application/json"
@@ -567,9 +610,8 @@ func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 		}
 	case u.Upload != "":
 		r.method = "PUT"
-		var ferr error
-		if r.body, ferr = u.fileBody(u.Upload, ""); ferr != nil {
-			return nil, curlErr(curlRead, "%v", ferr)
+		if r.body, err = u.upload(); err != nil {
+			return nil, err
 		}
 		if strings.HasSuffix(at.EscapedPath(), "/") && u.Upload != "-" {
 			r.url = at.JoinPath(url.PathEscape(path.Base(u.Upload)))
@@ -683,6 +725,41 @@ func (c *command) contents(name string) (string, error) {
 	return string(data), nil
 }
 
+// upload returns what -T sends.
+func (u *curl) upload() (*body, *curlError) { return u.source(-1, u.Upload) }
+
+// source is fileBody for -T, or for the i-th part of the form. What can be read
+// only once is the same for all requests, so that no second one sends nothing.
+func (u *curl) source(i int, name string) (*body, *curlError) {
+	b := u.once[i]
+	if b == nil {
+		var err error
+		if b, err = u.fileBody(name, ""); err != nil {
+			return nil, curlErr(curlRead, "%v", err)
+		}
+		if b.once {
+			u.once[i] = b
+		}
+	}
+	if b.once && b.used.Load() {
+		return nil, u.netErr(errOnce)
+	}
+	return b, nil
+}
+
+// formInput returns standard input for the i-th part of the form. Unlike that
+// of -T it is read at once, and can be sent again.
+func (u *curl) formInput(i int) (*body, *curlError) {
+	if u.once[i] == nil {
+		text, err := u.contents("-")
+		if err != nil {
+			return nil, curlErr(curlRead, "%v", err)
+		}
+		u.once[i] = textBody(text, "")
+	}
+	return u.once[i], nil
+}
+
 // formBody makes the body of a form. Files are not read before they are sent.
 func (u *curl) formBody() (*body, *curlError) {
 	var buf bytes.Buffer
@@ -692,7 +769,7 @@ func (u *curl) formBody() (*body, *curlError) {
 		parts = append(parts, textBody(buf.String(), ""))
 		buf.Reset()
 	}
-	for _, p := range u.form {
+	for i, p := range u.form {
 		name, value, ok := strings.Cut(p.value, "=")
 		if !ok {
 			return nil, curlErr(curlUsage, "-F: %q is not NAME=VALUE", p.value)
@@ -707,9 +784,14 @@ func (u *curl) formBody() (*body, *curlError) {
 			sign := ""
 			if value != "" && (value[0] == '@' || value[0] == '<') {
 				sign, value = value[:1], value[1:]
-				var err error
-				if file, err = u.fileBody(value, ""); err != nil {
-					return nil, curlErr(curlRead, "%v", err)
+				var err *curlError
+				if value == "-" {
+					file, err = u.formInput(i)
+				} else {
+					file, err = u.source(i, value)
+				}
+				if err != nil {
+					return nil, err
 				}
 			}
 			if sign == "@" {
@@ -859,11 +941,6 @@ func (u *curl) http(ctx context.Context, at *url.URL, offset int64, res *curlRes
 	if cerr != nil {
 		return cerr
 	}
-	var dump *output
-	if u.DumpHeader != "" {
-		dump = &output{c: u.command, name: u.DumpHeader, flags: os.O_TRUNC}
-		defer dump.close(time.Time{})
-	}
 	r.sent = func(req *http.Request) {
 		res.url, res.method = req.URL, req.Method
 		res.uploaded.Store(0)
@@ -889,22 +966,22 @@ func (u *curl) http(ctx context.Context, at *url.URL, offset int64, res *curlRes
 		}
 		head := strings.Join(headerLines(resp), "\n") + "\n\n"
 		res.headers += int64(len(head))
-		if dump != nil && werr == nil {
-			_, werr = io.WriteString(dump, head)
+		if u.dump != nil && werr == nil {
+			_, werr = io.WriteString(u.dump, head)
 		}
 		if (u.Include || u.Head) && !(last && dropped(resp.StatusCode)) && werr == nil {
 			_, werr = io.WriteString(res.out, head)
 		}
 	}
-	resp, hops, err := r.do(httptrace.WithClientTrace(ctx, u.clientTrace(res)), u.trans)
+	resp, hops, err := r.do(httptrace.WithClientTrace(ctx, u.clientTrace(res.curlTry)), u.trans)
 	res.hops = hops
 	if err != nil {
 		return u.netErr(err)
 	}
 	defer resp.Body.Close()
 	if werr != nil {
-		if dump != nil && dump.err != nil {
-			return u.writeError(dump, werr)
+		if u.dump != nil && u.dump.err != nil {
+			return u.writeError(u.dump, werr)
 		}
 		return u.writeError(res.out, werr)
 	}
@@ -1000,7 +1077,7 @@ func (t *textOnly) Write(p []byte) (int, error) {
 }
 
 // clientTrace notes the times and the address, and shows the connections for -v.
-func (u *curl) clientTrace(res *curlResult) *httptrace.ClientTrace {
+func (u *curl) clientTrace(res *curlTry) *httptrace.ClientTrace {
 	note := func(at *time.Duration) {
 		res.mu.Lock()
 		defer res.mu.Unlock()
@@ -1070,14 +1147,7 @@ func headerLines(resp *http.Response) []string {
 
 // writeOut prints the text of -w.
 func (u *curl) writeOut(res *curlResult) {
-	format := u.WriteOut
-	if name, ok := strings.CutPrefix(format, "@"); ok {
-		var err error
-		if format, err = u.contents(name); err != nil {
-			u.errorf("-w: %v", err)
-			return
-		}
-	}
+	format := u.format
 	var b strings.Builder
 	for i := 0; i < len(format); i++ {
 		rest := format[i:]
@@ -1258,9 +1328,9 @@ func (u *curl) ftp(ctx context.Context, at *url.URL, offset int64, res *curlResu
 			}
 			where.name = path.Base(u.Upload)
 		}
-		b, err := u.fileBody(u.Upload, "")
-		if err != nil {
-			return curlErr(curlRead, "%v", err)
+		b, cerr := u.upload()
+		if cerr != nil {
+			return cerr
 		}
 		r, err := b.reader()
 		if err != nil {

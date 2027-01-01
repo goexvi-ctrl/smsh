@@ -849,7 +849,7 @@ they do in the real curl:
 | `-L` | follow redirections, 50 or as many as `--max-redirs` says |
 | `-f` | fail with status 22 if the server answers with an error, such as 404. Without it the page with the error is printed, and the status is 0. `--fail-with-body` does both |
 | `-s`, `-S` | print no errors and no progress; with `-S`, errors all the same |
-| `-i`, `-I`, `-D file` | print the headers too, or only them, or write them to a file |
+| `-i`, `-I`, `-D file` | print the headers too, or only them, or write those of all URLs to a file |
 | `-v` | show the headers in both directions |
 | `-w format` | print this at the end. It can have `\n`, `\t` and variables such as `%{http_code}` |
 | `-d data` | send data by POST, as a form does. `@file` is what is in the file, without its ends of lines, and `@-` is standard input. `--data-binary` keeps the ends of lines, for `--data-raw` an `@` is nothing special, and `--data-urlencode name=text` encodes the text |
@@ -881,14 +881,17 @@ certificate.
 These things differ from the real curl:
 
 *  Headers are printed by name, and not in the order in which the server sent them,
-   with a plain end of line and no `\r`.
+   with a plain end of line and no `\r`. `%{size_header}` counts them like that.
 *  `{a,b}` and `[1-9]` in a URL are nothing special, as with `-g`.
 *  There is no `~/.curlrc`, and only the Basic way to log in.
 *  A file for `-b` that is missing gets a warning, unless it is that of `-c` too. One that
    cannot be read, or has no cookies but something else, is an error, so that `-c` does
    not write over it.
 *  After a redirection to another server, `-b 'name=value'` is not sent there.
-*  With `--retry` only the last answer is printed.
+*  With `--retry` only the last answer is printed. `-D` writes the headers of all.
+*  What `-T -` has read from standard input is not kept. If it is needed again, for
+   `--retry`, a redirection or a second URL, curl fails with status 65, and does not send
+   an empty file. With `-F` and `@-`, all URLs get the same.
 *  The progress is one line, and only on a [terminal](#more).
 
 A program from the net is no use to smsh, but a script is: `curl -fsSL url | sh`
