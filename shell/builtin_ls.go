@@ -19,7 +19,9 @@ import (
 //   - -1 does not turn off -l, as POSIX and GNU have it.
 //   - With -R each directory has a header, the first and only one too. On macOS
 //     the first has none, and scripts could not tell where its files are.
-//   - Names go out as they are, even to a terminal, for "ls | while read".
+//   - Names go out as they are, even to a terminal, for "ls | while read". But
+//     on a terminal, and only there, a cloud follows that of a file which is
+//     not downloaded.
 //   - A link named as an operand is followed, unless there is -l, -d or -F, so
 //     that -t and -S go by the file it leads to, as on macOS.
 func biLs(s *Shell, sio *IO, args []string) int {
@@ -51,6 +53,7 @@ func biLs(s *Shell, sio *IO, args []string) int {
 		classify:  opts.Classify,
 		recursive: opts.Recursive,
 		reverse:   opts.Reverse,
+		clouds:    s.term != nil && s.term.Is(rawWriter(sio.out)),
 	}
 	// The last of -t and -S counts. None of the options takes a value, so all
 	// letters before the operands are options.
@@ -75,12 +78,19 @@ type lister struct {
 	out *textOut
 	w   *bufio.Writer // to out, which keeps the error
 
-	all, long, human, classify, recursive, reverse bool
+	all, long, human, classify, recursive, reverse, clouds bool
 
 	key     byte // 't' or 'S', or 0 to sort by name
 	printed bool // a header needs a blank line before it
 	status  int
 }
+
+// lsCloud is put after a file that is not downloaded. It is the character as
+// text, which takes one column, and not as an emoji, which takes two.
+const lsCloud = " \u2601"
+
+// notDownloaded is dataless, but for a test.
+var notDownloaded = dataless
 
 // lsFile is one line of the output.
 type lsFile struct {
@@ -183,6 +193,8 @@ func (l *lister) directory(path string, header bool) []lsFile {
 				continue
 			}
 			file.typ = file.info.Mode().Type()
+		} else if l.clouds {
+			file.info, _ = e.Info() // without it there is just no cloud
 		}
 		files = append(files, file)
 	}
@@ -241,6 +253,9 @@ func (l *lister) print(files []lsFile) {
 				size = humanSize(f.info.Size())
 			}
 			line = fmt.Sprintf("%s %8s %s %s", lsMode(f.info.Mode()), size, lsTime(f.info.ModTime(), time.Now()), line)
+		}
+		if l.clouds && f.info != nil && notDownloaded(f.info) {
+			line += lsCloud
 		}
 		l.w.WriteString(line)
 		l.w.WriteByte('\n')

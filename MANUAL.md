@@ -996,6 +996,11 @@ name. The name of a symbolic link to a directory lists what is in that
 directory, but with `-d`, `-F` or `-l` the link itself; `ls -l link/` lists the
 directory all the same.
 
+On an iPad, iPhone or Mac, a cloud after the name, as in `notes.txt ☁`, is for a
+file or directory of iCloud Drive that is not downloaded. `ls` does not download it,
+but a command that reads it does, and waits for that. Only the screen shows the
+cloud: in a pipe, a file or `$(ls)` there are just the names.
+
 ```sh
 mkdir -p src/lib
 echo hello >src/lib/greeting

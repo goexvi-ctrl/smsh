@@ -1,7 +1,9 @@
 package shell
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand"
 	"net"
@@ -408,5 +410,54 @@ func TestLsMode(t *testing.T) {
 		if got := lsMode(tc.mode); got != tc.want {
 			t.Errorf("%v: got %s, want %s", tc.mode, got, tc.want)
 		}
+	}
+}
+
+// lsScreen is a Terminal that only ls writes to.
+type lsScreen struct{ strings.Builder }
+
+func (s *lsScreen) Is(stream any) bool { return stream == any(s) }
+func (s *lsScreen) Size() (int, int)   { return 24, 80 }
+func (s *lsScreen) Keys() (io.Reader, func(), error) {
+	return nil, nil, errors.New("there are no keys")
+}
+
+func TestLsCloud(t *testing.T) {
+	defer func(was func(fs.FileInfo) bool) { notDownloaded = was }(notDownloaded)
+	notDownloaded = func(info fs.FileInfo) bool { return strings.HasPrefix(info.Name(), "far") }
+	dir := tempDir(t)
+	sh := inDir(t, dir)
+	output(sh, "mkdir fardir near; echo x >far; echo x >near/far2; echo x >here; ln -s far link")
+	screen := &lsScreen{}
+	for _, tc := range []struct{ src, want string }{
+		{"ls", "far ☁\nfardir ☁\nhere\nlink\nnear\n"},
+		{"ls -F", "far ☁\nfardir/ ☁\nhere\nlink@\nnear/\n"},
+		{"ls -S far here", "far ☁\nhere\n"},
+		{"ls -d fardir near/far2", "fardir ☁\nnear/far2 ☁\n"},
+		{"ls -R near", "near:\nfar2 ☁\n"},
+		{"(ls near)", "far2 ☁\n"},
+		{"ls -l far | cut -c 1; ls -l far | grep -c ☁; true", "-\n0\n"},
+		// Only the screen has it.
+		{"ls | cat", "far\nfardir\nhere\nlink\nnear\n"},
+		{"echo $(ls)", "far fardir here link near\n"},
+		{"ls >near/out; cat near/out; rm near/out", "far\nfardir\nhere\nlink\nnear\n"},
+	} {
+		sh.SetTerminal(screen)
+		screen.Reset()
+		if status := sh.Run(tc.src, NewIO(nil, screen, screen)); status != 0 || screen.String() != tc.want {
+			t.Errorf("%s: %q, status %d, want %q", tc.src, screen, status, tc.want)
+		}
+		sh.SetTerminal(nil)
+		screen.Reset()
+		sh.Run(tc.src, NewIO(nil, screen, screen))
+		if want := strings.ReplaceAll(tc.want, " ☁", ""); screen.String() != want {
+			t.Errorf("without a terminal, %s: %q, want %q", tc.src, screen, want)
+		}
+	}
+	sh.SetTerminal(screen)
+	screen.Reset()
+	sh.Run("ls -l far", NewIO(nil, screen, screen))
+	if got := screen.String(); !strings.HasPrefix(got, "-rw") || !strings.HasSuffix(got, " far ☁\n") {
+		t.Errorf("ls -l: %q", got)
 	}
 }
