@@ -95,6 +95,8 @@ After `shell.New()`, and before the first command:
 
 2. **`SetDir`,** with the directory to start in.  It gives the shell a working
    directory of its own.  Without it `cd` changes that of the whole process.
+   `Dir` returns the directory as `pwd` prints it, with the symbolic links that
+   `cd` went through.  Resolve them before you compare it with a real path.
 
 3. **`SetContext`,** with a context to cancel when the shell's window closes.
    That ends everything, background jobs too, and not even an EXIT trap runs
@@ -356,8 +358,18 @@ A process can have any number of shells, each in a goroutine of its own and with
   can export only simple types, so write a small Go package around the shell, like
   the pane above, that takes and returns strings and bytes.
 * `HOME` is the container of the app, whose top level the user does not see.  The
-  `Documents` directory is the better one, and with it the Files app can show and
-  edit `.smshrc` and `bin`, if the app shares its documents.
+  `Documents` directory is the better one.  If the app shares its documents, the
+  Files app shows what is in it, such as `bin`, but not `.smshrc` or any other name
+  that starts with a dot.  The user needs a way to edit that file in your app.
+* Go does not look up the time zone on iOS and takes UTC, so `date` and `ls -l`
+  are off.  Give it the `data` of `NSTimeZone.system`, at the start and at each
+  `NSSystemTimeZoneDidChange`:
+
+      loc, err := time.LoadLocationFromTZData("Local", data)
+      if err == nil {
+          time.Local = loc
+      }
+
 * The shell can open what the app can.  For a directory that the user has chosen
   outside the container, the app has to have called
   `startAccessingSecurityScopedResource`, and must not end that while the shell

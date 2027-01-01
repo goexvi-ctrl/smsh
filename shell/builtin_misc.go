@@ -118,6 +118,9 @@ func biEnv(s *Shell, sio *IO, args []string) int {
 	return b.fn(s, sio, args[1:])
 }
 
+// dateLayout is what date prints without a format.
+const dateLayout = "Mon Jan _2 15:04:05 MST 2006"
+
 func biDate(s *Shell, sio *IO, args []string) int {
 	type dateOpts struct {
 		UTC bool `getopt:"-u use UTC"`
@@ -132,7 +135,7 @@ func biDate(s *Shell, sio *IO, args []string) int {
 		now = now.UTC()
 	}
 	if len(rest) == 0 {
-		fmt.Fprintln(sio.out, now.Format("Mon Jan  2 15:04:05 MST 2006"))
+		fmt.Fprintln(sio.out, now.Format(dateLayout))
 		return 0
 	}
 	fmtStr := rest[0]
