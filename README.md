@@ -77,7 +77,7 @@ Main entry points:
     shell.RegisterFolders(f)          the command addfolder, for iOS
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
-    netcmd.Register()                 the commands curl, ftp, telnet and wget
+    netcmd.Register()                 the commands cookies, curl, ftp, telnet, wget
     netcmd.RegisterTelnet(dial)       telnet, with connections of your own
 
 The rest of this section is for an app, such as an editor or a terminal, that
@@ -430,15 +430,15 @@ same Swift package, the module `AddedFolders`.
 ### The network
 
 The package `shell` does not use the network, nor does it link Go's packages for it.
-`curl`, `ftp`, `telnet` and `wget` are in a package of their own, and exist only if you
-ask for them before the first shell:
+`curl`, `ftp`, `telnet`, `wget` and `cookies` are in a package of their own, and exist
+only if you ask for them before the first shell:
 
     import "github.com/goexvi-ctrl/smsh/shell/netcmd"
 
     netcmd.Register()
 
 `netcmd.RegisterTelnet(nil)` adds only `telnet`, and `shell.UnregisterBuiltin` takes away
-any that you do not want.  The four make a program about 6 MB larger, mostly by TLS and
+any that you do not want.  All of them make a program about 6 MB larger, mostly by TLS and
 HTTP, and `telnet` alone 2.5 MB.
 
 On iOS the user has to allow an app to reach other devices at home.  The app needs
@@ -551,6 +551,7 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
-    shell/netcmd/          curl, ftp, telnet and wget, which a host registers
+    shell/netcmd/          cookies, curl, ftp, telnet and wget, which a host
+                           registers
     swift/                 the app's side of addfolder, pbcopy, pbpaste and open,
                            for iOS (Package.swift)

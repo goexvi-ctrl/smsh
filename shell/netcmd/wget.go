@@ -6,10 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
-
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -50,6 +48,8 @@ type wgetOptions struct {
 	IPv4        bool    `getopt:"--inet4-only -4 use only IPv4"`
 	IPv6        bool    `getopt:"--inet6-only -6 use only IPv6"`
 	Input       string  `getopt:"--input-file=FILE -i take the URLs from FILE, one in a line"`
+	KeepSession bool    `getopt:"--keep-session-cookies save also the cookies that are only for the session"`
+	LoadCookies string  `getopt:"--load-cookies=FILE send the cookies in FILE"`
 	MaxRedirect int     `getopt:"--max-redirect=NUM how many redirections to follow (20)"`
 	Method      string  `getopt:"--method=METHOD the method, such as PUT"`
 	NoCheck     bool    `getopt:"--no-check-certificate do not check the certificate of the server"`
@@ -63,6 +63,7 @@ type wgetOptions struct {
 	Quiet       bool    `getopt:"--quiet -q print nothing"`
 	Referer     string  `getopt:"--referer=URL the Referer to send"`
 	Response    bool    `getopt:"--server-response -S print the headers"`
+	SaveCookies string  `getopt:"--save-cookies=FILE write all cookies to FILE at the end"`
 	Spider      bool    `getopt:"--spider only look whether it is there"`
 	Timeout     float64 `getopt:"--timeout=SECONDS -T give up when nothing comes for so long (900)"`
 	Timestamps  bool    `getopt:"--timestamping -N get only what is newer than the file"`
@@ -78,7 +79,7 @@ type wget struct {
 	wgetOptions
 	network *network
 	trans   *http.Transport
-	jar     http.CookieJar
+	jar     *cookieJar
 	pause   time.Duration // after the first failure; then it grows
 	wrote   bool          // something has gone to the file of -O
 }
@@ -126,6 +127,18 @@ func runWget(c *command, args []string) int {
 		return wgetUsage
 	}
 	defer w.trans.CloseIdleConnections()
+	w.jar = &cookieJar{} // also without a file, for the sites that set one and redirect
+	if w.LoadCookies != "" {
+		err := c.loadCookies(w.jar, w.LoadCookies, true)
+		switch {
+		case err == nil, missing(err) && (w.Quiet || w.LoadCookies == w.SaveCookies):
+		case missing(err):
+			c.errorf("%v; there are no cookies to send", err)
+		default:
+			c.errorf("%v", err)
+			return wgetFile
+		}
+	}
 	status := 0
 	for i, arg := range urls {
 		if i > 0 && w.Wait > 0 && !c.sleep(seconds(w.Wait)) {
@@ -142,6 +155,14 @@ func runWget(c *command, args []string) int {
 		}
 		if c.ctx.Err() != nil {
 			break
+		}
+	}
+	if w.SaveCookies != "" && c.ctx.Err() == nil {
+		if err := c.saveCookies(w.jar, w.SaveCookies, w.KeepSession); err != nil {
+			c.errorf("%v", err)
+			if status <= 1 || status > wgetFile {
+				status = wgetFile
+			}
 		}
 	}
 	return status
@@ -173,9 +194,6 @@ func (w *wget) prepare(urls []string) error {
 		noProxies: w.NoProxy,
 	}
 	var err error
-	if w.jar, err = cookiejar.New(nil); err != nil { // for the sites that set one and redirect
-		return err
-	}
 	w.trans, err = w.transport(w.network)
 	return err
 }

@@ -208,7 +208,7 @@ func TestManual(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, list, _ := strings.Cut(string(data), "\n## The commands\n")
-	for _, name := range []string{"curl", "ftp", "wget"} {
+	for _, name := range []string{"cookies", "curl", "ftp", "telnet", "wget"} {
 		if !regexp.MustCompile("(?m)^\\|[^|]*`" + name + "[ `]").MatchString(list) {
 			t.Errorf("MANUAL.md does not list %s", name)
 		}

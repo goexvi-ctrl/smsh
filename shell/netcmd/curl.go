@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"mime/multipart"
 	"net"
@@ -95,7 +96,8 @@ func (r *curlRemote) isFlag()        {}
 type curlOptions struct {
 	Append          bool       `getopt:"--append -a add to the file when uploading with FTP"`
 	Agent           text       `getopt:"--user-agent=NAME -A the User-Agent to send"`
-	Cookie          string     `getopt:"--cookie=DATA -b send these cookies, NAME=VALUE; ..."`
+	Cookie          list       `getopt:"--cookie=DATA -b send these cookies, NAME=VALUE; ..., or those in the file DATA"`
+	CookieJar       string     `getopt:"--cookie-jar=FILE -c write all cookies to FILE at the end"`
 	CACert          string     `getopt:"--cacert=FILE trust the certificates in FILE, and not those of the system"`
 	Compressed      bool       `getopt:"--compressed ask for a compressed answer, and expand it"`
 	ConnectTimeout  float64    `getopt:"--connect-timeout=SECONDS the most time to connect"`
@@ -123,6 +125,7 @@ type curlOptions struct {
 	JSON            curlData   `getopt:"--json=DATA send JSON by POST"`
 	ListOnly        bool       `getopt:"--list-only -l list only the names in an FTP directory"`
 	Location        bool       `getopt:"--location -L follow redirections"`
+	JunkSession     bool       `getopt:"--junk-session-cookies -j leave out the cookies of a session that are in the file of -b"`
 	LocationTrusted bool       `getopt:"--location-trusted the same, and give the password to any server"`
 	MaxTime         float64    `getopt:"--max-time=SECONDS -m the most time for each transfer"`
 	MaxRedirs       int        `getopt:"--max-redirs=NUM how many redirections to follow (50); -1 for any number"`
@@ -164,6 +167,8 @@ type curl struct {
 	targets []curlPart
 	network *network
 	trans   *http.Transport
+	cookies string     // those of -b itself
+	jar     *cookieJar // or nil, for no others
 	allowed func(scheme string) bool
 	user    string
 	passwd  string
@@ -200,6 +205,13 @@ func runCurl(c *command, args []string) int {
 			break
 		}
 	}
+	if u.CookieJar != "" && c.ctx.Err() == nil {
+		if err := c.saveCookies(u.jar, u.CookieJar, true); err != nil {
+			if err := u.failed(curlErr(curlWrite, "%v", err)); status == 0 {
+				status = err
+			}
+		}
+	}
 	return status
 }
 
@@ -226,8 +238,6 @@ func (u *curl) prepare(urls []string) *curlError {
 		return curlErr(curlUsage, "only one of -I, -d, -F and -T can be used")
 	case u.Continue != "" && (u.Range != "" || u.Upload != ""):
 		return curlErr(curlUsage, "-C cannot be used with -r or -T")
-	case u.Cookie != "" && !strings.Contains(u.Cookie, "="):
-		return curlErr(curlUsage, "-b takes NAME=VALUE; files of cookies are not supported")
 	}
 	if u.Continue != "" && u.Continue != "-" {
 		if n, err := strconv.ParseInt(u.Continue, 10, 64); err != nil || n < 0 {
@@ -252,6 +262,9 @@ func (u *curl) prepare(urls []string) *curlError {
 			}
 		}
 	}
+	if err := u.takeCookies(); err != nil {
+		return err
+	}
 	u.network = &network{
 		v4: u.IPv4, v6: u.IPv6, connect: seconds(u.ConnectTimeout), insecure: u.Insecure, cacert: u.CACert,
 		gzip: u.Compressed, http1: u.HTTP1, proxy: u.Proxy, noProxy: u.NoProxy,
@@ -263,6 +276,38 @@ func (u *curl) prepare(urls []string) *curlError {
 	if u.trans, err = u.transport(u.network); err != nil {
 		return curlErr(curlUsage, "%v", err)
 	}
+	return nil
+}
+
+// takeCookies reads what -b names: cookies themselves, files of them, or with an
+// empty name nothing, to keep those that the servers set.
+func (u *curl) takeCookies() *curlError {
+	if u.CookieJar != "" {
+		u.jar = &cookieJar{}
+	}
+	var given []string
+	for _, arg := range u.Cookie {
+		if strings.Contains(arg, "=") {
+			given = append(given, arg)
+			continue
+		}
+		if u.jar == nil {
+			u.jar = &cookieJar{}
+		}
+		if arg == "" {
+			continue
+		}
+		err := u.loadCookies(u.jar, arg, !u.JunkSession)
+		switch {
+		case err == nil, missing(err) && (u.Silent || arg == u.CookieJar): // which will be there later
+		case missing(err):
+			u.errorf("%v; there are no cookies to send", err)
+		default:
+			// Going on could write over the file without what is in it.
+			return curlErr(curlRead, "%v", err)
+		}
+	}
+	u.cookies = strings.Join(given, "; ")
 	return nil
 }
 
@@ -464,6 +509,7 @@ func (u *curl) netErr(err error) *curlError {
 func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 	r := &request{
 		method: "GET", url: at, header: http.Header{}, trusted: u.LocationTrusted, allowed: u.allowed,
+		jar: u.jar,
 	}
 	if u.Location || u.LocationTrusted {
 		r.most = u.MaxRedirs
@@ -476,8 +522,8 @@ func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 	if u.Referer != "" {
 		r.header.Set("Referer", u.Referer)
 	}
-	if u.Cookie != "" {
-		r.header.Set("Cookie", u.Cookie)
+	if u.cookies != "" {
+		r.header.Set("Cookie", u.cookies)
 	}
 	switch {
 	case u.Range != "":
@@ -622,7 +668,11 @@ func (c *command) contents(name string) (string, error) {
 		data, err = os.ReadFile(c.sh.Path(name))
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %s", name, reason(err))
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err
+		}
+		return "", fmt.Errorf("%s: %w", name, err)
 	}
 	return string(data), nil
 }

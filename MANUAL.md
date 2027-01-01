@@ -811,6 +811,7 @@ write `a|b` and `(ab)+` without backslashes.
 
 | Command | What it does |
 |---|---|
+| `cookies [-v] [-f file] [site [name]]`, `cookies -d ... site [name]`, `cookies -x ...` | [list the cookies in a file, or delete some](#cookies) |
 | `curl [option ...] url ...` | [print what a URL names](#curl), or save it, or send something there |
 | `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
@@ -828,7 +829,8 @@ write `a|b` and `(ab)+` without backslashes.
 
 `curl` gets what a URL names, and prints it or puts it into a file. It knows
 `http`, `https` and `ftp`. Without one of them in the URL it takes `http`. An app
-that has smsh in it may leave out this command, and `ftp`, `telnet` and `wget` too.
+that has smsh in it may leave out this command, and `cookies`, `ftp`, `telnet` and
+`wget` too.
 
     $ curl -O https://example.com/notes.txt
     $ curl -s https://api.example.com/items | grep name
@@ -855,7 +857,8 @@ they do in the real curl:
 | `-F name=value` | send a form with files: the value can be `@file`, or `<file` for its text, with `;type=` and `;filename=` after it. `--form-string` takes only text |
 | `-G` | put the data of `-d` into the URL |
 | `-T file` | send a file, by PUT or FTP; `-` is standard input. `-a` adds to the file, with FTP |
-| `-X method`, `-H 'Name: value'`, `-A agent`, `-e url`, `-b 'name=value'` | set the method, a header, the `User-Agent`, the `Referer`, the cookies. `-H 'Name:'` takes a header away |
+| `-X method`, `-H 'Name: value'`, `-A agent`, `-e url` | set the method, a header, the `User-Agent`, the `Referer`. `-H 'Name:'` takes a header away |
+| `-b 'name=value'`, `-b file`, `-c file`, `-j` | send a cookie, or [those in a file](#cookies); write all to a file at the end; leave out those of a session |
 | `-u user:password`, `-n` | log in; without the password, curl asks for it. `-n` looks in `~/.netrc` |
 | `-r first-last` | get only these bytes |
 | `-l` | list only the names in an FTP directory, which a URL with a `/` at its end is |
@@ -880,7 +883,11 @@ These things differ from the real curl:
 *  Headers are printed by name, and not in the order in which the server sent them,
    with a plain end of line and no `\r`.
 *  `{a,b}` and `[1-9]` in a URL are nothing special, as with `-g`.
-*  There are no files of cookies, no `~/.curlrc`, and only the Basic way to log in.
+*  There is no `~/.curlrc`, and only the Basic way to log in.
+*  A file for `-b` that is missing gets a warning, unless it is that of `-c` too. One that
+   cannot be read, or has no cookies but something else, is an error, so that `-c` does
+   not write over it.
+*  After a redirection to another server, `-b 'name=value'` is not sent there.
 *  With `--retry` only the last answer is printed.
 *  The progress is one line, and only on a [terminal](#more).
 
@@ -913,6 +920,7 @@ when a connection fails it tries again and goes on where it was.
 | `--header line`, `-U agent`, `--referer url` | send this too |
 | `--post-data data`, `--post-file file` | send data by POST; with `--method`, another way, the data is that of `--body-data` or `--body-file` |
 | `--user name`, `--password password` | log in; otherwise `~/.netrc` is asked |
+| `--load-cookies file`, `--save-cookies file` | send [the cookies in a file](#cookies), and write all to a file at the end; with `--keep-session-cookies`, those of a session too |
 | `--max-redirect number` | follow so many redirections (20) |
 | `--no-check-certificate`, `--no-proxy`, `-4`, `-6` | as they say |
 
@@ -920,6 +928,48 @@ The status is 3 if a file cannot be written, 4 if the network fails, 5 for a bad
 certificate, 6 if the server wants a login, and 8 if it answers with an error.
 
 There is no `-r`: wget here does not follow the links in a page.
+
+### cookies
+
+Some sites need cookies: you log in, the site sets a cookie, and wants it back with every
+request. `curl` and `wget` keep them in a file if you name one. `-c` writes it, and `-b`
+reads it, the next time:
+
+    $ curl -c ~/.cookies -d user=me -d password=secret https://example.com/login
+    $ curl -b ~/.cookies https://example.com/private
+
+With both, curl begins with the cookies in the file and writes back what has become of
+them. `-c` alone begins without any, and **what was in the file is gone**. Without `-b` and
+`-c`, curl has no cookies at all; `-b ''` keeps them until this curl ends, for a login that
+redirects you. To have them always, put this into `~/.smshrc`:
+
+    alias curl='curl -b ~/.cookies -c ~/.cookies'
+
+`cookies` shows what is in the file, a line for each cookie: the site, the path, the name,
+when it expires, and `https` if it goes out only with encryption. A dot before the site
+says that all hosts in it get the cookie. `session` is for one that a browser would forget
+when it is closed; `-j` leaves these out.
+
+    $ cookies
+    .example.com      /      session  2027-03-01T10:00  https
+    shop.example.org  /cart  id       session           -
+
+| Command | What it does |
+|---|---|
+| `cookies [site]` | list all, or those of this site and the hosts in it |
+| `cookies -v [site]` | show the values too. They are left out otherwise, as some are as good as a password |
+| `cookies -d site [name]` | delete all of a site, or the one with this name, and print what was deleted |
+| `cookies -x` | delete those that have expired |
+| `cookies -f file ...` | any of these with another file than `~/.cookies` |
+
+The status is 1 if there are none for the site, and the file then stays as it was. To
+delete all, `rm` the file. That makes only your side forget a login: for the site it goes
+on until you log out there, or it expires.
+
+A cookie goes only to the site and the path that it is for, and one with `https` in the
+list only to `https` URLs, or to your own device. The file has the format `cookies.txt`, which the real `curl` and `wget` use
+too. It is written so that only you can read it. Of two commands that write it at the same
+time, the last one wins.
 
 ### ftp
 

@@ -238,7 +238,7 @@ type request struct {
 	trusted bool // the login is for all servers
 	most    int  // redirections to follow; -1 is no limit
 	allowed func(scheme string) bool
-	jar     http.CookieJar // or nil
+	jar     *cookieJar // or nil
 
 	sent func(*http.Request)               // called for each request, or nil
 	got  func(r *http.Response, last bool) // and for each answer
@@ -304,8 +304,10 @@ func (r *request) do(ctx context.Context, t http.RoundTripper) (resp *http.Respo
 			}
 		}
 		if r.jar != nil {
-			for _, cookie := range r.jar.Cookies(at) {
-				req.AddCookie(cookie)
+			if line := r.jar.header(at); line != "" {
+				// One header, where the real curl sends a second one for that of -H.
+				given := req.Header.Values("Cookie")
+				req.Header.Set("Cookie", strings.Join(append([]string{line}, given...), "; "))
 			}
 		}
 		switch {
@@ -335,7 +337,7 @@ func (r *request) do(ctx context.Context, t http.RoundTripper) (resp *http.Respo
 			return nil, hops, err
 		}
 		if r.jar != nil {
-			r.jar.SetCookies(at, resp.Cookies())
+			r.jar.receive(at, resp.Header.Values("Set-Cookie"))
 		}
 		var next *url.URL
 		if r.most != 0 {
