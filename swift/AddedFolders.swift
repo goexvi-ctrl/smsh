@@ -27,6 +27,8 @@ public final class AddedFolders {
 
     public struct Problem: LocalizedError {
         public let message: String
+
+        public init(message: String) { self.message = message }
         public var errorDescription: String? { message }
     }
 
@@ -205,8 +207,11 @@ public final class AddedFolders {
     /// The folder's name in the dialog, with a number if that is taken. It has
     /// no spaces, which would have to be quoted in the shell.
     private func freeName(for url: URL) -> String {
+        // The two at the top have names that the dialog does not show.
+        let tops = ["com~apple~CloudDocs": "iCloud Drive",
+                    "File Provider Storage": "On My \(UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad")"]
         let shown = (try? url.resourceValues(forKeys: [.localizedNameKey]))?.localizedName
-        var name = (shown ?? url.lastPathComponent)
+        var name = (tops[url.lastPathComponent] ?? shown ?? url.lastPathComponent)
             .replacingOccurrences(of: "/", with: "-")
             .split(whereSeparator: \.isWhitespace).joined(separator: "-")
         if ["", ".", ".."].contains(name) { name = "folder" }
@@ -258,6 +263,7 @@ public final class AddedFolders {
 private final class Dialog: NSObject, UIDocumentPickerDelegate {
     private var done: ((URL?) -> Void)?
     private weak var picker: UIDocumentPickerViewController?
+    private var watch: Timer?
 
     init(done: @escaping (URL?) -> Void) { self.done = done }
 
@@ -268,14 +274,30 @@ private final class Dialog: NSObject, UIDocumentPickerDelegate {
         if let path { picker.directoryURL = URL(fileURLWithPath: path, isDirectory: true) }
         self.picker = picker
         host.present(picker, animated: true)
+        // It can go without a word to its delegate, with its window or with what
+        // it was presented from, and the shell would wait for ever. The delegate
+        // has two seconds to be first. The first dialog takes some to come up.
+        var shown = false, gone = 0
+        watch = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.picker?.presentingViewController != nil {
+                shown = true
+                gone = 0
+            } else {
+                gone += 1
+                if gone == (shown ? 3 : 30) { finish(nil) }
+            }
+        }
     }
 
     func cancel() {
+        watch?.invalidate()
         done = nil
         picker?.dismiss(animated: true)
     }
 
     private func finish(_ url: URL?) {
+        watch?.invalidate()
         let done = self.done
         self.done = nil
         done?(url)
