@@ -73,7 +73,7 @@ Main entry points:
     sh.SetDir / Dir / Path            a working directory of the shell's own
     sh.SetContext / Context           what ends the shell and all it runs
     sh.Interrupt()                    stop the running command, as ^C does
-    sh.SetTerminal(t)                 a screen and a keyboard for more
+    sh.SetTerminal(t)                 a screen and a keyboard, for more and ls
     shell.RegisterFolders(f)          the command addfolder, for iOS
 
 The rest of this section is for an app, such as an editor or a terminal, that
@@ -104,7 +104,8 @@ After `shell.New()`, and before the first command:
    after it.
 
 4. **`SetTerminal`,** if there is a screen that can [show text by
-   pages](#paging).
+   pages](#paging), or on which `ls` is to [mark files that are not
+   downloaded](#files-in-icloud).
 
 5. **`RunStartup`,** which runs `~/.smshrc`.  Without it the user's `PATH`,
    aliases and functions are missing.
@@ -190,6 +191,18 @@ A terminal emulator does.  For a view that can only add text at its end, leave
 out `SetTerminal`.  Scripts can still use `more` then, but it does no more than
 `cat`.  If you would rather not offer it, call
 `shell.UnregisterBuiltin("more")` before the first shell.
+
+### Files in iCloud
+
+On Apple's systems `ls` puts a cloud, `☁`, after the name of a file that is not
+downloaded, but only on the shell's `Terminal`.  If your terminal has the method
+`CloudSign() string` too, which makes it a `shell.CloudSigner`, `ls` writes that
+instead.  The icon of the Files app is no character: to show it, return one for
+private use, such as U+10FFFD, and draw the symbol `icloud.and.arrow.down` in its
+place.
+
+A view that cannot do what `more` needs can have a `Terminal` for this alone.  Take
+`more` away as above, and let `Keys` return an error.
 
 ### An example
 

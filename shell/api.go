@@ -149,6 +149,15 @@ type Terminal interface {
 	Keys() (keys io.Reader, release func(), err error)
 }
 
+// A CloudSigner is a Terminal with a sign of its own for a file that is not
+// downloaded from iCloud, which ls puts after its name. The one of the Files app
+// is no character, so an app that wants it has CloudSign return one for private
+// use, and draws the icon in its place. Other terminals get U+2601, a cloud.
+type CloudSigner interface {
+	Terminal
+	CloudSign() string
+}
+
 // SetTerminal gives the shell a terminal, or with nil takes it away. Without
 // one, as at first, more copies its input like cat.
 func (s *Shell) SetTerminal(t Terminal) { s.term = t }

@@ -422,6 +422,11 @@ func (s *lsScreen) Keys() (io.Reader, func(), error) {
 	return nil, nil, errors.New("there are no keys")
 }
 
+// ownSign is an lsScreen with a sign of its own.
+type ownSign struct{ *lsScreen }
+
+func (ownSign) CloudSign() string { return "(far)" }
+
 func TestLsCloud(t *testing.T) {
 	defer func(was func(fs.FileInfo) bool) { notDownloaded = was }(notDownloaded)
 	notDownloaded = func(info fs.FileInfo) bool { return strings.HasPrefix(info.Name(), "far") }
@@ -453,6 +458,12 @@ func TestLsCloud(t *testing.T) {
 		if want := strings.ReplaceAll(tc.want, " ☁", ""); screen.String() != want {
 			t.Errorf("without a terminal, %s: %q, want %q", tc.src, screen, want)
 		}
+	}
+	sh.SetTerminal(ownSign{screen})
+	screen.Reset()
+	sh.Run("ls -F; ls | head -n 1", NewIO(nil, screen, screen))
+	if got, want := screen.String(), "far (far)\nfardir/ (far)\nhere\nlink@\nnear/\nfar\n"; got != want {
+		t.Errorf("with a sign of its own: %q, want %q", got, want)
 	}
 	sh.SetTerminal(screen)
 	screen.Reset()

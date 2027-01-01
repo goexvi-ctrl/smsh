@@ -53,7 +53,12 @@ func biLs(s *Shell, sio *IO, args []string) int {
 		classify:  opts.Classify,
 		recursive: opts.Recursive,
 		reverse:   opts.Reverse,
-		clouds:    s.term != nil && s.term.Is(rawWriter(sio.out)),
+	}
+	if s.term != nil && s.term.Is(rawWriter(sio.out)) {
+		l.cloud = lsCloud
+		if t, ok := s.term.(CloudSigner); ok {
+			l.cloud = t.CloudSign()
+		}
 	}
 	// The last of -t and -S counts. None of the options takes a value, so all
 	// letters before the operands are options.
@@ -78,16 +83,18 @@ type lister struct {
 	out *textOut
 	w   *bufio.Writer // to out, which keeps the error
 
-	all, long, human, classify, recursive, reverse, clouds bool
+	all, long, human, classify, recursive, reverse bool
+
+	cloud string // the sign for what is not downloaded, if it is to be shown
 
 	key     byte // 't' or 'S', or 0 to sort by name
 	printed bool // a header needs a blank line before it
 	status  int
 }
 
-// lsCloud is put after a file that is not downloaded. It is the character as
+// lsCloud is the sign for a file that is not downloaded. It is the character as
 // text, which takes one column, and not as an emoji, which takes two.
-const lsCloud = " \u2601"
+const lsCloud = "\u2601"
 
 // notDownloaded is dataless, but for a test.
 var notDownloaded = dataless
@@ -193,7 +200,7 @@ func (l *lister) directory(path string, header bool) []lsFile {
 				continue
 			}
 			file.typ = file.info.Mode().Type()
-		} else if l.clouds {
+		} else if l.cloud != "" {
 			file.info, _ = e.Info() // without it there is just no cloud
 		}
 		files = append(files, file)
@@ -254,8 +261,8 @@ func (l *lister) print(files []lsFile) {
 			}
 			line = fmt.Sprintf("%s %8s %s %s", lsMode(f.info.Mode()), size, lsTime(f.info.ModTime(), time.Now()), line)
 		}
-		if l.clouds && f.info != nil && notDownloaded(f.info) {
-			line += lsCloud
+		if l.cloud != "" && f.info != nil && notDownloaded(f.info) {
+			line += " " + l.cloud
 		}
 		l.w.WriteString(line)
 		l.w.WriteByte('\n')
