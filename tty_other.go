@@ -5,7 +5,8 @@ package main
 import "golang.org/x/sys/unix"
 
 const (
-	getTermios  = unix.TCGETS
-	setTermios  = unix.TCSETS
-	disabledKey = 0
+	getTermios      = unix.TCGETS
+	setTermios      = unix.TCSETS
+	setTermiosFlush = unix.TCSETSF
+	disabledKey     = 0
 )

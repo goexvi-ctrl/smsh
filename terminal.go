@@ -53,12 +53,30 @@ func newTerminal(in io.Reader) *terminal {
 	return t
 }
 
-func (t *terminal) Read(p []byte) (int, error) {
+func (t *terminal) Read(p []byte) (int, error) { return t.read(p, nil) }
+
+var errReleased = errors.New("the keyboard has been released")
+
+// A held is a terminal until gone is closed.
+type held struct {
+	t    *terminal
+	gone chan struct{}
+}
+
+func (h held) Read(p []byte) (int, error) { return h.t.read(p, h.gone) }
+
+// read is Read, given up when gone is closed.
+func (t *terminal) read(p []byte, gone chan struct{}) (int, error) {
 	t.mu.Lock()
 	stop := t.stop
 	t.mu.Unlock()
 	t.reading.Lock()
 	defer t.reading.Unlock()
+	select {
+	case <-gone:
+		return 0, errReleased
+	default:
+	}
 	if len(t.rest.data) == 0 && t.rest.err == nil {
 		if !t.asked {
 			t.asked = true
@@ -69,6 +87,8 @@ func (t *terminal) Read(p []byte) (int, error) {
 			t.asked = false
 		case <-stop:
 			return 0, shell.ErrInterrupted
+		case <-gone:
+			return 0, errReleased
 		}
 	}
 	if len(t.rest.data) > 0 {
@@ -132,6 +152,54 @@ func (c *console) Size() (lines, columns int) {
 // Keys has the terminal pass on each key at once and not show it. Only the
 // keys for an interrupt still do what they did.
 func (c *console) Keys() (io.Reader, func(), error) {
+	return c.input(false, func(t *unix.Termios) {
+		t.Lflag &^= unix.ICANON | unix.ECHO | unix.IEXTEN
+		t.Cc[unix.VMIN], t.Cc[unix.VTIME] = 1, 0
+		t.Cc[unix.VSUSP], t.Cc[unix.VQUIT] = disabledKey, disabledKey
+	})
+}
+
+// Input is Keys for telnet.
+func (c *console) Input(m shell.Mode) (io.Reader, func(), error) {
+	return c.input(m == shell.Hidden, func(t *unix.Termios) {
+		if m == shell.Raw {
+			t.Iflag &^= unix.BRKINT | unix.ICRNL | unix.IGNCR | unix.INLCR | unix.INPCK |
+				unix.ISTRIP | unix.IXON | unix.PARMRK
+			t.Oflag &^= unix.OPOST
+			t.Lflag &^= unix.ICANON | unix.ECHO | unix.IEXTEN | unix.ISIG
+			t.Cc[unix.VMIN], t.Cc[unix.VTIME] = 1, 0
+			return
+		}
+		t.Cc[unix.VEOL] = ']' & 0x1f
+		if m == shell.Hidden {
+			t.Lflag &^= unix.ECHO
+		}
+	})
+}
+
+// Resized calls f at each SIGWINCH.
+func (c *console) Resized(f func()) (stop func()) {
+	sig, done := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(sig, syscall.SIGWINCH)
+	go func() {
+		for {
+			select {
+			case <-sig:
+				f()
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() {
+		signal.Stop(sig)
+		close(done)
+	}
+}
+
+// input gives a command the keyboard, with the terminal set as change says until it
+// calls the function returned. With drop, what it has not read by then is gone.
+func (c *console) input(drop bool, change func(*unix.Termios)) (io.Reader, func(), error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.held {
@@ -158,15 +226,17 @@ func (c *console) Keys() (io.Reader, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	raw := *was
-	raw.Lflag &^= unix.ICANON | unix.ECHO | unix.IEXTEN
-	raw.Cc[unix.VMIN], raw.Cc[unix.VTIME] = 1, 0
-	raw.Cc[unix.VSUSP], raw.Cc[unix.VQUIT] = disabledKey, disabledKey
-	if err := unix.IoctlSetTermios(fd, setTermios, &raw); err != nil {
+	set := *was
+	change(&set)
+	if err := unix.IoctlSetTermios(fd, setTermios, &set); err != nil {
 		return nil, nil, err
 	}
 	c.held = true
-	restore := func() { unix.IoctlSetTermios(fd, setTermios, was) }
+	request := uint(setTermios)
+	if drop {
+		request = setTermiosFlush
+	}
+	restore := func() { unix.IoctlSetTermios(fd, request, was) }
 
 	// What ends smsh must not leave the terminal like this.
 	sig := make(chan os.Signal, 1)
@@ -192,9 +262,11 @@ func (c *console) Keys() (io.Reader, func(), error) {
 			}
 		}
 	}()
-	return keys, func() {
+	gone := make(chan struct{})
+	return held{keys, gone}, func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		close(gone)
 		signal.Stop(sig)
 		close(done)
 		restore()

@@ -820,6 +820,7 @@ write `a|b` and `(ab)+` without backslashes.
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
 | `wget [option ...] url ...` | [download files](#wget) |
+| `telnet host [port]` | [connect to a port of another computer](#telnet), 23 if no port is given |
 | `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
 
@@ -1363,6 +1364,55 @@ look for the script along `PATH`.
 
 The last form reads the script from standard input. The commands in such a
 script have no input of their own, so a `read` in it fails.
+
+### telnet
+
+`telnet` connects to a port of another computer, and passes on what you type and
+what comes back:
+
+    $ telnet router
+    $ telnet 192.168.1.20 2323
+    $ telnet mail.example.org smtp
+
+Nothing is encrypted, and neither is a password. Some apps do not have the command.
+
+On port 23 it starts by asking for the options of telnet. On any other port it is a
+plain TCP connection, until the other end sends one of them. So it can talk to
+anything that takes lines of text. You edit a line as at the prompt of the shell,
+and Return sends it, with a CR and a LF at its end.
+
+A telnet server usually shows what you type itself. Then each key is sent as you
+press it, `^C` too, and the server can ask for the type and the size of the
+terminal. If a server only hides what you type, for a password, it is not shown
+here either.
+
+`^]` gives the prompt `telnet>`:
+
+| Command | What it does |
+|---|---|
+| `quit`, `close`, `^D` | end the connection |
+| `send brk` | send a break, for a serial console |
+| `send ayt`, `send ip` | ask "are you there", or send an interrupt |
+| `send escape` | send a `^]` |
+| Return | go back to the connection |
+
+While you edit lines here, `^C` ends `telnet`, and `^D` tells the other end that
+nothing more will come.
+
+The input can also be a file or a pipe:
+
+    $ printf 'HEAD / HTTP/1.0\n\n' | telnet example.com 80
+
+When it ends, `telnet` waits until nothing has come back for a second, tells the
+other end, and goes on printing until that closes the connection. A new line in the
+input is sent as CR and LF there too, so a file that is not text does not arrive as
+it was.
+
+The status is 0 when the connection was closed by either side, and 1 if there was
+none or it was lost.
+
+There are no options, and `telnet` sends neither your name nor any variable but
+`TERM`.
 
 ### tr
 
