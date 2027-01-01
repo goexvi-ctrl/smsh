@@ -811,14 +811,170 @@ write `a|b` and `(ab)+` without backslashes.
 
 | Command | What it does |
 |---|---|
+| `curl [option ...] url ...` | [print what a URL names](#curl), or save it, or send something there |
 | `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
+| `ftp [-ainvV] [-P port] [[user@]host [port]]`, `ftp [-o file] ftp://host/file` | [get files from an FTP server, and send some](#ftp) |
 | `open file ...`, `open link ...` | on an iPad or iPhone, [show files, or open links](#open) |
 | `pbcopy`, `pbpaste` | on an iPad or iPhone, [copy to the clipboard, and paste from it](#pbcopy-and-pbpaste) |
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
+| `wget [option ...] url ...` | [download files](#wget) |
 | `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
+
+### curl
+
+`curl` gets what a URL names, and prints it or puts it into a file. It knows
+`http`, `https` and `ftp`. Without one of them in the URL it takes `http`. An app
+that has smsh in it may leave out this command, and `wget` and `ftp` too.
+
+    $ curl -O https://example.com/notes.txt
+    $ curl -s https://api.example.com/items | grep name
+    $ curl --json '{"name": "x"}' -u me https://api.example.com/items
+    $ curl -T notes.txt ftp://me:secret@ftp.example.com/docs/
+
+The options can come after the URL too. These are the ones it has, and they do what
+they do in the real curl:
+
+| Option | What it does |
+|---|---|
+| `-o file`, `-O` | write to this file, or to one with the name at the end of the URL. The first `-o` or `-O` is for the first URL, and so on; `--remote-name-all` is `-O` for all |
+| `--output-dir dir`, `--create-dirs` | where to put the files, and create the directories for them |
+| `-C offset`, `-C -` | go on at this byte, or where the file ends |
+| `-R` | give the file the time that it has on the server |
+| `-L` | follow redirections, 50 or as many as `--max-redirs` says |
+| `-f` | fail with status 22 if the server answers with an error, such as 404. Without it the page with the error is printed, and the status is 0. `--fail-with-body` does both |
+| `-s`, `-S` | print no errors and no progress; with `-S`, errors all the same |
+| `-i`, `-I`, `-D file` | print the headers too, or only them, or write them to a file |
+| `-v` | show the headers in both directions |
+| `-w format` | print this at the end. It can have `\n`, `\t` and variables such as `%{http_code}` |
+| `-d data` | send data by POST, as a form does. `@file` is what is in the file, without its ends of lines, and `@-` is standard input. `--data-binary` keeps the ends of lines, for `--data-raw` an `@` is nothing special, and `--data-urlencode name=text` encodes the text |
+| `--json data` | send JSON |
+| `-F name=value` | send a form with files: the value can be `@file`, or `<file` for its text, with `;type=` and `;filename=` after it. `--form-string` takes only text |
+| `-G` | put the data of `-d` into the URL |
+| `-T file` | send a file, by PUT or FTP; `-` is standard input. `-a` adds to the file, with FTP |
+| `-X method`, `-H 'Name: value'`, `-A agent`, `-e url`, `-b 'name=value'` | set the method, a header, the `User-Agent`, the `Referer`, the cookies. `-H 'Name:'` takes a header away |
+| `-u user:password`, `-n` | log in; without the password, curl asks for it. `-n` looks in `~/.netrc` |
+| `-r first-last` | get only these bytes |
+| `-l` | list only the names in an FTP directory, which a URL with a `/` at its end is |
+| `-m seconds`, `--connect-timeout seconds` | the most time for all, or to connect |
+| `--retry number` | try again if the server is busy or does not answer in time; `--retry-delay`, `--retry-connrefused` and `--retry-all-errors` say when |
+| `-x url`, `--noproxy list` | use this proxy, and not for these hosts |
+| `-k`, `--cacert file` | do not check the certificate of the server, or check it by those in a file |
+| `-4`, `-6`, `--http1.1`, `--compressed`, `--proto =https` | limits and wishes for the connection |
+
+The variables of `-w` are `http_code`, `content_type`, `errormsg`, `exitcode`,
+`filename_effective`, `http_version`, `method`, `num_redirects`, `redirect_url`,
+`remote_ip`, `remote_port`, `response_code`, `scheme`, `size_download`, `size_header`,
+`size_upload`, `speed_download`, `time_appconnect`, `time_connect`, `time_namelookup`,
+`time_starttransfer`, `time_total`, `url` and `url_effective`.
+
+The status tells what went wrong, with the numbers of the real curl: 6 for a host that
+is not found, 7 if nothing answers there, 22 for `-f`, 28 if the time is up, 60 for a bad
+certificate.
+
+These things differ from the real curl:
+
+*  Headers are printed by name, and not in the order in which the server sent them,
+   with a plain end of line and no `\r`.
+*  `{a,b}` and `[1-9]` in a URL are nothing special, as with `-g`.
+*  There are no files of cookies, no `~/.curlrc`, and only the Basic way to log in.
+*  With `--retry` only the last answer is printed.
+*  The progress is one line, and only on a [terminal](#more).
+
+A program from the net is no use to smsh, but a script is: `curl -fsSL url | sh`
+runs one. Look at it first.
+
+### wget
+
+`wget` downloads files, each under the name at the end of its URL. One that is there
+already stays: the new one is then `name.1`, or `name.2`. It follows redirections, and
+when a connection fails it tries again and goes on where it was.
+
+    $ wget https://example.com/big.zip
+    $ wget -c https://example.com/big.zip
+    $ wget -qO- https://example.com/notes.txt | head
+
+| Option | What it does |
+|---|---|
+| `-O file` | write everything to this file, or with `-` to standard output |
+| `-P dir` | put the files into this directory |
+| `-c` | go on with a file of which there is a part |
+| `-nc` | leave out what is there already |
+| `-N` | get only what is newer than the file, or has another size, and replace it |
+| `-i file` | take the URLs from a file, one in a line; `-` is standard input |
+| `-q`, `-nv` | print nothing, or a line for each file |
+| `-S` | print the headers |
+| `--spider` | only look whether it is there |
+| `-t number`, `-T seconds` | try so often (20), and give up if nothing comes for so long (900) |
+| `-w seconds` | wait between the files |
+| `--header line`, `-U agent`, `--referer url` | send this too |
+| `--post-data data`, `--post-file file` | send data by POST; with `--method`, another way, the data is that of `--body-data` or `--body-file` |
+| `--user name`, `--password password` | log in; otherwise `~/.netrc` is asked |
+| `--max-redirect number` | follow so many redirections (20) |
+| `--no-check-certificate`, `--no-proxy`, `-4`, `-6` | as they say |
+
+The status is 3 if a file cannot be written, 4 if the network fails, 5 for a bad
+certificate, 6 if the server wants a login, and 8 if it answers with an error.
+
+There is no `-r`: wget here does not follow the links in a page.
+
+### ftp
+
+`ftp host` connects to an FTP server, asks for your name and password, and then takes
+commands. `help` lists them. The start of a name is enough if no other has it:
+
+    $ ftp ftp.example.com
+    Name (ftp.example.com:me): anonymous
+    Password:
+    ftp> cd pub
+    ftp> ls
+    ftp> get notes.txt
+    ftp> put report.pdf
+    ftp> bye
+
+| Command | What it does |
+|---|---|
+| `open host [port]`, `user name`, `close`, `quit` | connect, log in, end the connection, and leave; `bye` and `exit` are `quit` |
+| `ls [name [file]]`, `nlist` | list a directory, or only the names; also into a file |
+| `cd`, `cdup`, `pwd` | change or print the directory on the server |
+| `lcd`, `lpwd` | the same here. Only ftp goes there, and not the shell |
+| `get name [file]`, `reget` | get a file, or the rest of it; with `-` as the file, show it |
+| `put file [name]`, `append` | send a file, or add it to the one there |
+| `mget`, `mput`, `mdelete` | get, send or delete several; the names can have `*`, `?` and `[ ]` |
+| `delete`, `rename`, `mkdir`, `rmdir` | change what is there |
+| `size`, `modtime` | the size of a file, and its time in UTC |
+| `ascii`, `binary` | change the ends of lines, for text, or transfer files as they are, which is what ftp does at first |
+| `prompt`, `verbose`, `status` | ask or not about each file of `mget` and its like; print what the server says or not; print the settings |
+| `quote` | send a command of the protocol |
+
+`-a` logs in as `anonymous`, `-i` asks nothing for `mget` and its like, `-n` does not log
+in, `-v` and `-V` print what the server says or not, and `-P` is the port. If `~/.netrc`
+has the host, its name and password are used:
+
+    machine ftp.example.com login me password secret
+
+In a script the commands come from a here document. Nothing is asked then, and the
+status is 1 if one of the commands failed, or the login, after which ftp ends:
+
+    ftp -n ftp.example.com <<END
+    user me secret
+    put report.pdf
+    END
+
+For one file, `ftp ftp://host/dir/file` is enough. The path of such a URL starts in
+the directory where you are after the login; `ftp://host//dir` is `/dir`. This is so
+for `curl` and `wget` too.
+
+**FTP encrypts nothing**, not even the password. There is no `ftps` and no `sftp`. `^C`
+ends ftp and not only the transfer.
+
+### Proxies
+
+`curl` and `wget` use the proxies in the variables `http_proxy`, `https_proxy` and
+`all_proxy`, but not for the hosts in `no_proxy`, which are separated by commas. They
+need not be exported. `HTTP_PROXY` in capitals does not count; the others do.
 
 ### pbcopy and pbpaste
 

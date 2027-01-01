@@ -77,6 +77,7 @@ Main entry points:
     shell.RegisterFolders(f)          the command addfolder, for iOS
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
+    netcmd.Register()                 the commands curl, wget and ftp
 
 The rest of this section is for an app, such as an editor or a terminal, that
 gives its users a shell.
@@ -422,6 +423,29 @@ at launch, and `ShellLink.open` opens a link. They are in
 [swift/ClipboardAndLinks.swift](swift/ClipboardAndLinks.swift), which is part of the
 same Swift package, the module `AddedFolders`.
 
+### The network
+
+The package `shell` does not use the network, nor does it link Go's packages for it.
+`curl`, `wget` and `ftp` are in a package of their own, and exist only if you ask for
+them before the first shell:
+
+    import "github.com/goexvi-ctrl/smsh/shell/netcmd"
+
+    netcmd.Register()
+
+The `smsh` command does that. Before you do it in an app, consider:
+
+* It makes the program about 6 MB larger, mostly by TLS and HTTP.
+* `shell.UnregisterBuiltin` takes away those of the three that you do not want.
+* On iOS the user has to allow an app to reach other devices at home.  The app needs
+  `NSLocalNetworkUsageDescription` in its `Info.plist` for that.  App Transport Security
+  does not apply, as the connections are Go's own, so plain `http` works.
+* Passwords are asked for with the `Keys` of the shell's `Terminal`.  Without one `curl -u
+  name` fails, and `ftp` reads the password as a line of its input.  The progress is shown
+  only if the error output is the `Terminal`, which has to know `\r` and `\x1b[K`.
+
+Proxies, and the `HOME` in which `.netrc` is, are those of the shell's variables.
+
 ### Several shells
 
 A process can have any number of shells, each in a goroutine of its own and with
@@ -454,7 +478,7 @@ A process can have any number of shells, each in a goroutine of its own and with
   app has to declare the category for file timestamps in its privacy manifest,
   `PrivacyInfo.xcprivacy`.
 * It neither starts programs nor loads code or uses the network, except for what
-  your own commands do.
+  your own commands do, and [`netcmd`](#the-network) if you register it.
 
 ### Updating
 
@@ -501,5 +525,6 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
+    shell/netcmd/          curl, wget and ftp, which a host registers
     swift/                 the app's side of addfolder, pbcopy, pbpaste and open,
                            for iOS (Package.swift)

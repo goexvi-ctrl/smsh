@@ -11,6 +11,7 @@ import (
 	"github.com/pborman/options"
 
 	"github.com/goexvi-ctrl/smsh/shell"
+	"github.com/goexvi-ctrl/smsh/shell/netcmd"
 )
 
 type mainOptions struct {
@@ -34,6 +35,7 @@ func main() {
 		os.Exit(0)
 	}
 
+	netcmd.Register()
 	sh := shell.New()
 	so := shell.Options{
 		Errexit: opts.Errexit,

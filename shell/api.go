@@ -162,6 +162,10 @@ type CloudSigner interface {
 // one, as at first, more copies its input like cat.
 func (s *Shell) SetTerminal(t Terminal) { s.term = t }
 
+// Terminal returns what SetTerminal gave the shell, or nil. A builtin that is to
+// read a password, or to draw on the screen, needs it.
+func (s *Shell) Terminal() Terminal { return s.term }
+
 // SetArgs sets $0 and the positional parameters.
 func (s *Shell) SetArgs(name0 string, params ...string) {
 	s.name0 = name0
