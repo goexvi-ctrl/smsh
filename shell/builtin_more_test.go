@@ -167,6 +167,8 @@ func TestMore(t *testing.T) {
 			"/(\n", "{line 9}\nline 10\nline 11\nline 12\n{Not a pattern: missi}",
 			"/ab\x15\x7f", "{line 9}\nline 10\nline 11\nline 12\n{--More--}",
 			"/ab\x1b", "{line 9}\nline 10\nline 11\nline 12\n{--More--}",
+			"/7\x1b[B\x1b[5~\x1bOH8\x1b[9~", "{line 9}\nline 10\nline 11\nline 12\n/78",
+			"\x1b", "{line 9}\nline 10\nline 11\nline 12\n{--More--}",
 			"/0123456789abcdefghijklmnop", "{line 9}\nline 10\nline 11\nline 12\njklmnop",
 			"\x15zz\n", "line 9\nline 10\nline 11\nline 12\n{Not found}",
 			"q"}, "line 9\nline 10\nline 11\nline 12\n"},

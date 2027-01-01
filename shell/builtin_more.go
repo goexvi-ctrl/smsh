@@ -464,9 +464,12 @@ func (p *pager) askPattern(backward bool) error {
 		rows := screenRows(sign+string(text), max(p.width-1, 1), nil)
 		p.out.WriteString(eraseLine + rows[len(rows)-1])
 		p.prompted = true
-		key, err := p.key()
+		key, typed, err := p.nextKey()
 		if err != nil {
 			return err
+		}
+		if !typed {
+			continue // the letter of an arrow key is not part of the pattern
 		}
 		switch key {
 		case '\r', '\n':
@@ -541,27 +544,34 @@ var otherKeys = map[string]int{
 // key waits for a key. It returns a byte, of which a character that is not
 // ASCII has several, 0x1b for the Escape key, or noKey for one without a use.
 func (p *pager) key() (int, error) {
+	key, _, err := p.nextKey()
+	return key, err
+}
+
+// nextKey is key, and also reports whether the key is the one returned: for an
+// arrow key and the like that is a letter that does the same.
+func (p *pager) nextKey() (key int, typed bool, err error) {
 	if err := p.out.Flush(); err != nil {
-		return 0, errGone
+		return 0, false, errGone
 	}
 	for tries := 0; len(p.typed) == 0; tries++ {
 		buf := make([]byte, 256)
 		n, err := p.keys.Read(buf)
 		p.typed = buf[:n]
 		if n == 0 && err == io.EOF {
-			return 0, errGone
+			return 0, false, errGone
 		}
 		if n == 0 && err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		if n == 0 && tries == 100 {
-			return 0, io.ErrNoProgress
+			return 0, false, io.ErrNoProgress
 		}
 	}
 	c := p.typed[0]
 	p.typed = p.typed[1:]
 	if c != 0x1b || len(p.typed) == 0 || p.typed[0] != '[' && p.typed[0] != 'O' {
-		return int(c), nil
+		return int(c), true, nil
 	}
 	rest := p.typed[1:]
 	n := 0
@@ -571,9 +581,9 @@ func (p *pager) key() (int, error) {
 	n = min(n+1, len(rest))
 	p.typed = rest[n:]
 	if key, ok := otherKeys[string(rest[:n])]; ok {
-		return key, nil
+		return key, false, nil
 	}
-	return noKey, nil
+	return noKey, false, nil
 }
 
 // screenRows returns line as it looks on a screen with so many columns, in one
