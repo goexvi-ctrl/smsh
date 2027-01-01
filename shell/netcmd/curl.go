@@ -373,6 +373,9 @@ func (u *curl) writeError(o *output, err error) *curlError {
 
 // fetch transfers one URL, again if it fails and --retry says so.
 func (u *curl) fetch(i int, arg string, res *curlResult) *curlError {
+	if strings.Contains(arg, " ") {
+		return curlErr(curlURL, "%s: there is a space in the URL; write it as %%20", arg)
+	}
 	at, err := parseURL(arg)
 	if err != nil {
 		return curlErr(curlURL, "%s: %v", arg, err)
@@ -548,6 +551,9 @@ func (u *curl) request(at *url.URL, offset int64) (*request, *curlError) {
 			to := *at
 			if to.RawQuery != "" && data != "" {
 				to.RawQuery += "&"
+			}
+			if strings.Contains(data, " ") {
+				return nil, curlErr(curlURL, "-G: there is a space in the data; use --data-urlencode")
 			}
 			to.RawQuery += data
 			r.url = &to

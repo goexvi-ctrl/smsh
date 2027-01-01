@@ -285,6 +285,13 @@ func redirected(resp *http.Response) (*url.URL, error) {
 func (r *request) do(ctx context.Context, t http.RoundTripper) (resp *http.Response, hops int, err error) {
 	method, body, at := r.method, r.body, r.url
 	for ; ; hops++ {
+		if strings.Contains(at.RawQuery, " ") {
+			// The package url encodes those in the path, but not these, which
+			// would end the URL in the request.
+			to := *at
+			to.RawQuery = strings.ReplaceAll(at.RawQuery, " ", "%20")
+			at = &to
+		}
 		req, err := http.NewRequestWithContext(ctx, method, at.String(), nil)
 		if err != nil {
 			return nil, hops, err

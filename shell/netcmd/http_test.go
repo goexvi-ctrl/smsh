@@ -58,6 +58,10 @@ func webServer(t *testing.T) (server string, waiting chan struct{}) {
 	mux.HandleFunc("/other", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+"/end", 302)
 	})
+	mux.HandleFunc("/spaces", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/the end?a=b c")
+		w.WriteHeader(302)
+	})
 	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/loop", 302) })
 	mux.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "file:///etc/passwd")
@@ -125,6 +129,9 @@ func TestCurl(t *testing.T) {
 		{"curl URL/a URL/b", "GET /a <>\nGET /b <>\n0\n"},
 		{"curl " + strings.TrimPrefix(server, "http://") + "/a", "GET /a <>\n0\n"},
 		{"curl URL/a -H 'X-A: 1, 2' --header 'X-A: 3'", "GET /a X-A=1, 2|3 <>\n0\n"},
+		{"curl 'URL/a?b=c d'", "curl: (3) URL/a?b=c d: there is a space in the URL; write it as %20\n3\n"},
+		{"curl -G -d 'b=c d' URL/a", "curl: (3) -G: there is a space in the data; use --data-urlencode\n3\n"},
+		{"curl -G --data-urlencode 'b=c d' URL/a", "GET /a?b=c+d <>\n0\n"},
 		{"curl -b 'a=b; c=d' URL/a", "GET /a Cookie=a=b; c=d <>\n0\n"},
 
 		{"curl -d a=1 -d 'b=2, 3' URL/", "POST /" + form + " <a=1&b=2, 3>\n0\n"},
@@ -158,7 +165,7 @@ func TestCurl(t *testing.T) {
 		{"curl", "curl: (2) no URL given\n2\n"},
 		{"curl foo://x", "curl: (1) Protocol \"foo\" not supported\n1\n"},
 		{"curl --proto =https URL/a", "curl: (1) Protocol \"http\" not supported\n1\n"},
-		{"curl 'http://a b/'", "curl: (3) http://a b/: invalid character \" \" in host name\n3\n"},
+		{"curl 'http://a b/'", "curl: (3) http://a b/: there is a space in the URL; write it as %20\n3\n"},
 		{"curl -s http://127.0.0.1:1/", "7\n"},
 		{"curl -I -d x URL/", "curl: (2) only one of -I, -d, -F and -T can be used\n2\n"},
 
@@ -203,6 +210,7 @@ func TestCurlRedirects(t *testing.T) {
 		// the port.
 		{"curl -L -u ann:p -b a=b URL/to/302", "GET /end" + ann + " Cookie=a=b <>\n0\n"},
 		{"curl -L -u ann:p -b a=b -H 'X-A: 1' URL/other", "GET /end X-A=1 <>\n0\n"},
+		{"curl -L URL/spaces", "GET /the%20end?a=b%20c <>\n0\n"},
 		{"curl -L -H 'Authorization: Bearer t' -H 'Cookie: a=b' URL/other", "GET /end <>\n0\n"},
 		{"curl --location-trusted -u ann:p URL/other", "GET /end" + ann + " <>\n0\n"},
 	})
@@ -390,6 +398,7 @@ func TestWget(t *testing.T) {
 			"POST / Authorization=Basic eDo=" + form + " <a=1>\n0\n"},
 		{"wget -q --user x --method PUT --body-file two --header 'X-A: 1, 2' -O- URL/",
 			"PUT / Authorization=Basic eDo=" + form + " X-A=1, 2 <" + document + document + ">\n0\n"},
+		{"wget -q --user x -O- 'URL/a b?c=d e'", "GET /a%20b?c=d%20e Authorization=Basic eDo= <>\n0\n"},
 		{"wget -q -O- URL/cookie", "GET /end Authorization=Basic YW5uOnA6cQ== Cookie=seen=1 <>\n0\n"},
 
 		{"wget URL/none", "URL/none\nwget: URL/none: the server says 404 Not Found\n8\n"},
