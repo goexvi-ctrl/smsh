@@ -84,6 +84,12 @@ Each `:!` command and filter has a shell of its own, so a variable set in one
 is gone in the next. In `:shell`, variables, functions and the directory last
 until you leave.
 
+GoVi has no [`more`](#more), since its output is in a view that scrolls. If you
+use the same `.smshrc` in another app, this line lets the functions after it
+pipe to `more` in both:
+
+    command -v more >/dev/null || alias more=cat
+
 ## Commands, pipes and lists
 
 A command is a name followed by its arguments, separated by blanks. It ends

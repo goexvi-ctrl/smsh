@@ -336,6 +336,11 @@ func RegisterBuiltin(name, desc string, fn BuiltinFunc) {
 	reg(name, desc, builtinFn(fn))
 }
 
+// UnregisterBuiltin takes away a builtin command that makes no sense in the
+// host, such as more where nothing can stop the text. Its name is then that of
+// no command, and free for a script. Do this too before starting any shell.
+func UnregisterBuiltin(name string) { delete(builtinTab, name) }
+
 // Builtins returns the names of all builtin commands, sorted.
 func Builtins() []string {
 	names := make([]string, 0, len(builtinTab))

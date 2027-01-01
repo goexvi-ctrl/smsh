@@ -337,3 +337,20 @@ func TestLineREPLReset(t *testing.T) {
 		t.Fatal("still continued")
 	}
 }
+
+func TestUnregisterBuiltin(t *testing.T) {
+	was := builtinTab["more"]
+	defer func() { builtinTab["more"] = was }()
+	UnregisterBuiltin("more")
+	UnregisterBuiltin("more") // no harm in that
+	sh := inDir(t, tempDir(t))
+	if got := output(sh, "PATH=.; echo x | more; echo $?; command -v more; help | grep more"); got != "smsh: more: command not found (external commands are disabled)\n127\n" {
+		t.Errorf("without more: %q", got)
+	}
+	if c := sh.Complete("mor"); c.Insert != "" || len(c.Names) > 0 {
+		t.Errorf("mor completes to %+v", c)
+	}
+	if got := output(sh, "printf '#!/bin/sh\necho mine\n' >more; more"); got != "mine\n" {
+		t.Errorf("a script called more: %q", got)
+	}
+}

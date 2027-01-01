@@ -186,7 +186,9 @@ The screen has to know these, besides `\n`:
 | `\x1b[7m`, `\x1b[m` | reverse video, and back to normal |
 
 A terminal emulator does.  For a view that can only add text at its end, leave
-out `SetTerminal`.
+out `SetTerminal`.  Scripts can still use `more` then, but it does no more than
+`cat`.  If you would rather not offer it, call
+`shell.UnregisterBuiltin("more")` before the first shell.
 
 ### An example
 
@@ -337,8 +339,8 @@ like any other builtin and can be redirected and piped:
         })
 
 * Register them before you start a shell: the table is that of all shells in the
-  process.  A command with the name of a builtin replaces it, which is also the
-  way to take one away.
+  process.  A command with the name of a builtin replaces it.
+  `shell.UnregisterBuiltin(name)` takes one away.
 * Open `s.Path(name)` and not `name`, which would be relative to the directory
   of the process.
 * A command that waits for something other than its streams has to watch
