@@ -358,7 +358,7 @@ its side of it before the first shell:
 
     shell.RegisterFolders(folders)
 
-`folders` is a `shell.Folders`, which has three methods:
+`folders` is a `shell.Folders`, which has four methods:
 
 * `Add(ctx, name)` shows the dialog, makes a symbolic link to the folder and
   remembers it.  It is called from the goroutine of the shell and waits for the user,
@@ -369,15 +369,18 @@ its side of it before the first shell:
   nothing to the folder itself.
 * `List()` returns the folders.  The Tab key calls it, so it must not wait for
   anything, such as a folder in the cloud.
+* `Dir()` returns the directory in which you make the links.  New shells have it as
+  `FOLDERS`, for a user who sets another `HOME`.
 
 Any shell can call them, so they have to be safe for concurrent use.
 
 [swift/AddedFolders.swift](swift/AddedFolders.swift) does all this on the side of
 Swift: the dialog, the links and the bookmarks by which the app gets into the folders
 again the next time it starts.  Add this repository as a Swift package, or copy the
-file, which needs no other.  Your part is to connect it to the three methods.  Its
-`iCloudLink` is the path of a link to iCloud Drive; export it as `ICLOUD`, and
-`$ICLOUD/Projects` is the folder Projects there, once the user has added it.
+file, which needs no other.  Your part is to connect it to the four methods; `Dir()`
+is its `home`.  Its `iCloudLink` is the path of a link to iCloud Drive; export it as
+`ICLOUD`, and `$ICLOUD/Projects` is the folder Projects there, once the user has added
+it.
 
 The dialog opens where the user last was.  An app cannot choose the place: iOS
 ignores `directoryURL` for a folder that the app has no access to yet.

@@ -561,6 +561,7 @@ These are set by the shell:
 | `$RANDOM` | a random number below 32768 |
 | `$PATH` | where to look for [scripts](#scripts-as-commands) |
 | `$PWD`, `$OLDPWD` | the current directory, and the one before the last `cd` |
+| `$FOLDERS` | where the links of [addfolder](#addfolder) are, if there is that command |
 
 `set -- a b c` replaces the arguments, and `shift` drops the first.
 
@@ -839,10 +840,16 @@ Only some apps have the command, and a terminal has no need of it.
 
 The dialog opens where you last were in it.
 
-`-r` takes the name of a folder, the path of its link or its real path. Tab
-completes them. The link goes, and the app can no longer open the folder, so
-first save the files in it that you are editing. Nothing happens to the folder or what
-is in it. To add it again you have to choose it again.
+`$FOLDERS` is the directory that the links are in, so `ls $FOLDERS/Downloads` works
+wherever you are, also if you have set another `HOME`.
+
+`-r` takes the name of a folder, whatever your current directory is:
+`addfolder -r Downloads` gives up `$FOLDERS/Downloads`. An argument with a `/`
+in it is the path of the link or the real path. Tab completes them all.
+
+The link goes, and the app can no longer open the folder, so first save the files in
+it that you are editing. Nothing happens to the folder or what is in it. To add it
+again you have to choose it again.
 
 The link is a symbolic link. `rm -r name` and `mv name other` act on the link and
 not on the folder, but leave it to `-r` to remove it: the app makes it

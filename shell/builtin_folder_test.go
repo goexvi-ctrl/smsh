@@ -65,6 +65,8 @@ func (f *fakeFolders) List() []Folder {
 	return append([]Folder(nil), f.list...)
 }
 
+func (f *fakeFolders) Dir() string { return f.home }
+
 func withFolders(t *testing.T, list ...Folder) (*Shell, *fakeFolders) {
 	home := tempDir(t)
 	f := &fakeFolders{home: home}
@@ -88,7 +90,8 @@ func TestAddFolder(t *testing.T) {
 		{"addfolder", "<>", "~/Chosen -> /private/var/real/Chosen\n0\n"},
 		{"addfolder Work", "<Work>", "~/Work -> /private/var/real/Work\n0\n"},
 		{"addfolder 'My Work'", "<My Work>", "~/My Work -> /private/var/real/My Work\n0\n"},
-		{"HOME=/elsewhere; addfolder Work", "<Work>", "HOME/Work -> /private/var/real/Work\n0\n"},
+		{"HOME=/elsewhere; addfolder Work", "<Work>", "$FOLDERS/Work -> /private/var/real/Work\n0\n"},
+		{"HOME=/elsewhere; FOLDERS=; addfolder Work", "<Work>", "HOME/Work -> /private/var/real/Work\n0\n"},
 		// The dialog does not open.
 		{"addfolder a/b", "", "addfolder: a/b: a name cannot have a / in it\n1\n"},
 		{"addfolder ..", "", "addfolder: ..: not a name for a folder\n1\n"},
@@ -155,6 +158,12 @@ func TestReleaseFolder(t *testing.T) {
 		{"addfolder -r /var/real/work/", allBut, "", 0},
 		{"addfolder -r Cafe\u0301", "Work,My Docs,Café,Stuck", not("Cafe\u0301"), 1}, // but see below
 		{"addfolder -r cloud/docs", "Work,Café,Stuck", "", 0},                        // by where a link leads
+		// A name is one in $FOLDERS, and not one in the current directory.
+		{"cd real; addfolder -r docs", "Work," + allBut, not("docs"), 1},
+		{"cd real/docs; addfolder -r .", "Work," + allBut, not("."), 1},
+		{"cd real; addfolder -r ./docs", "Work,Café,Stuck", "", 0},
+		{"cd real; ln -s /s Work; addfolder -r Work", allBut, "", 0},
+		{"HOME=/x; cd real; addfolder -r $FOLDERS/Work", allBut, "", 0},
 		{"addfolder -r Work/sub", "Work," + allBut, not("Work/sub"), 1},
 		{"addfolder -r / '' ~ no Work", allBut, not("/") + not("") + not("HOME") + not("no"), 1},
 		{"addfolder -r Stuck Work", allBut, "addfolder: Stuck: the link is not one\n", 1},
@@ -182,7 +191,7 @@ func TestReleaseFolder(t *testing.T) {
 
 func TestListFolders(t *testing.T) {
 	sh, f := withFolders(t, Folder{Name: "Work", Path: "/w"}, Folder{Name: "Old", Path: "/o", Missing: true})
-	if got, want := output(sh, "addfolder -l; HOME=/x; addfolder --list | head -n 1"), "~/Work -> /w\n~/Old -> /o (cannot be reached)\n"+f.home+"/Work -> /w\n"; got != want {
+	if got, want := output(sh, "addfolder -l; HOME=/x; addfolder --list | head -n 1"), "~/Work -> /w\n~/Old -> /o (cannot be reached)\n$FOLDERS/Work -> /w\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	for _, src := range []string{"addfolder -l x", "addfolder -l -r", "addfolder -r"} {
@@ -192,6 +201,9 @@ func TestListFolders(t *testing.T) {
 	}
 	if f.asked != nil || len(f.List()) != 2 {
 		t.Errorf("asked %q, left %v", f.asked, f.List())
+	}
+	if got, want := output(sh, "sh -c 'echo $FOLDERS'"), f.home+"\n"; got != want {
+		t.Errorf("FOLDERS is %q, want %q", got, want)
 	}
 	UnregisterBuiltin("addfolder")
 	if got := output(New(), "addfolder; echo $?"); !strings.HasSuffix(got, "127\n") {

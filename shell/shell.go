@@ -89,6 +89,9 @@ func New() *Shell {
 		}
 		s.Export("PATH", path)
 	}
+	if folders != nil {
+		s.Export("FOLDERS", folders.Dir())
+	}
 	if wd, err := os.Getwd(); err == nil {
 		s.vars["PWD"] = wd
 	}

@@ -38,6 +38,11 @@ type Folders interface {
 	// List returns the folders, in the order in which to show them. It is also
 	// called to complete a word, and so must be quick and not look for them.
 	List() []Folder
+
+	// Dir returns the directory in which Add makes the links, as an absolute
+	// path. New shells have it as $FOLDERS. It need not be the $HOME of a shell,
+	// which its user can change.
+	Dir() string
 }
 
 // ErrNoFolder is the error of Folders.Add if the user closes the dialog.
@@ -47,7 +52,7 @@ var ErrNoFolder = errors.New("no folder was chosen")
 var folders Folders
 
 // RegisterFolders adds the command addfolder, which uses f. Without it there is
-// no such command. Like RegisterBuiltin it is for all shells, and to be called
+// no such command, and no $FOLDERS. Like RegisterBuiltin it is for all shells, and to be called
 // before starting any.
 func RegisterFolders(f Folders) {
 	folders = f
@@ -136,16 +141,21 @@ func checkFolderName(name string) error {
 	return nil
 }
 
-// showFolder returns a line about f: the way to it, from the home directory if
-// it is there, and where it leads.
+// showFolder returns a line about f: the way to it, from ~ or $FOLDERS if it is
+// there, and where it leads.
 func (s *Shell) showFolder(f Folder) string {
 	name := f.Link
 	if name == "" {
 		name = f.Name
 	}
-	if home, _ := s.getVar("HOME"); home != "" {
-		if below, ok := strings.CutPrefix(samePath(name), strings.TrimSuffix(samePath(home), "/")+"/"); ok {
-			name = "~/" + below
+	for _, from := range []struct{ name, short string }{{"HOME", "~/"}, {"FOLDERS", "$FOLDERS/"}} {
+		dir, _ := s.getVar(from.name)
+		if dir == "" {
+			continue
+		}
+		if below, ok := strings.CutPrefix(samePath(name), strings.TrimSuffix(samePath(dir), "/")+"/"); ok {
+			name = from.short + below
+			break
 		}
 	}
 	line := name + " -> " + f.Path
@@ -155,8 +165,9 @@ func (s *Shell) showFolder(f Folder) string {
 	return line
 }
 
-// findFolder returns the name of the folder that the user means by arg: its
-// name, its link or where it is. It goes by the text, as the folder may be
+// findFolder returns the name of the folder that the user means by arg. Without
+// a / that is its name, whatever the current directory has of that name. Else it
+// is the path of its link or where it is, by the text, as the folder may be
 // missing, and only if that is not enough by where links lead.
 func (s *Shell) findFolder(arg string) (name string, ok bool) {
 	list := folders.List()
@@ -166,7 +177,7 @@ func (s *Shell) findFolder(arg string) (name string, ok bool) {
 			return f.Name, true
 		}
 	}
-	if trimmed == "" {
+	if !strings.Contains(trimmed, "/") {
 		return "", false
 	}
 	path, err := s.logicalPath(arg)
