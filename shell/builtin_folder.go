@@ -33,8 +33,9 @@ type Folders interface {
 	// nothing the error is ErrNoFolder.
 	Add(ctx context.Context, name, path string) (Folder, error)
 
-	// Release gives up the folder with a name from List, and removes the link.
-	// It does nothing to the folder itself, which may be missing.
+	// Release gives up the folder with a name from List: it removes the link and
+	// ends the access, even if a shell is in it. It does nothing to the folder
+	// itself, which may be missing.
 	Release(name string) error
 
 	// List returns the folders, in the order in which to show them. It is also

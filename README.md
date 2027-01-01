@@ -365,7 +365,8 @@ its side of it before the first shell:
   but not after `ctx` is done.  If you have several windows, put into the context
   that you give to `SetContext` which one it is: `ctx` has the value too.  If the user
   closes the dialog, return `shell.ErrNoFolder`.
-* `Release(name)` forgets the folder and removes the link, and nothing else.
+* `Release(name)` forgets the folder, removes the link and ends the access.  It does
+  nothing to the folder itself.
 * `List()` returns the folders.  The Tab key calls it, so it must not wait for
   anything, such as a folder in the cloud.
 

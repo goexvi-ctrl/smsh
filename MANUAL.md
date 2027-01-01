@@ -842,8 +842,9 @@ With `-p` look at the line that is printed: if the dialog cannot show `path` it
 opens somewhere else, and what you choose there is added.
 
 `-r` takes the name of a folder, the path of its link or its real path. Tab
-completes them. Only the link is removed, and nothing happens to the folder or
-what is in it. To add it again you have to choose it again.
+completes them. The link goes, and the app can no longer open the folder, so
+first save the files in it that you are editing. Nothing happens to the folder or what
+is in it. To add it again you have to choose it again.
 
 The link is a symbolic link. `rm -r name` and `mv name other` act on the link and
 not on the folder, but leave it to `-r` to remove it: the app makes it
