@@ -37,6 +37,9 @@ func TestComplete(t *testing.T) {
 	for _, tc := range []struct{ line, insert, names string }{
 		{"man ma", "n ", "man"},
 		{"man nothing", "", ""},
+		{"man [", " ", "["},
+		{"man typ", "e", "type typeset"},
+		{"man colo", "", ""},
 		{"man ./notes.t", "xt ", "notes.txt"},
 
 		// Files.

@@ -50,7 +50,7 @@ If you make the window wider or narrower while `more` shows a page, the text kee
 
 ## Where the Pages Are
 
-The page of a command is a file with the name of the command and `.md`, such as `man.md`. Some pages are part of smsh. The app that smsh runs in can have a directory with more of them. If both have a page for a command, `man` shows that of the app.
+The page of a command is a file with the name of the command and `.md`, such as `man.md`. The page of `:` is in `colon.md`. Some commands share a page: `[` has that of `test`, `typeset` that of `local`, and the command `.` that of `source`. Some pages are part of smsh. The app that smsh runs in can have a directory with more of them. If both have a page for a command, `man` shows that of the app.
 
 A name with a slash in it is the path of a file, wherever that is. So `man ./greet.md` shows a page that is in the current directory.
 
@@ -98,7 +98,7 @@ Keep the first line shorter than 80 characters. What it says the command does sh
 | `\|` | A row of a table; the first one is the header, with a row such as `\|---\|---\|` under it |
 | three backticks | The start or the end of an example, in which everything stays as it is |
 | nothing | The end of what came before |
-| anything else | More of the paragraph, item, note or row before it, or a new paragraph |
+| anything else | More of the paragraph, item or note before it, or a new paragraph. After a row of a table it is another row, so leave a blank line after a table |
 
 An item, a note or a cell of a table holds one paragraph, and nothing else. A list inside a list is printed as one list.
 
@@ -109,11 +109,13 @@ In the text, these have a meaning:
 | `**bold**`, `*italic*`, `` `code` `` | The word, like the rest of the text |
 | `[the editor](help:vi)` | the editor (man vi) |
 | `[Go](https://go.dev)` | Go (https://go.dev) |
-| `\*` | The character after the backslash, as it is |
+| `\*` | The punctuation mark after the backslash, as it is |
 
-Put commands, file names and anything with `*`, `_`, `<`, `&` or a backslash in it between backticks. What is there is printed as it is, except that in a table a `|` needs a backslash before it there too.
+`_` works like `*`, `<https://go.dev>` prints the address, and `&lt;` the character that it stands for in HTML. If the text of a link is the name of the page, nothing comes after it.
 
-`man` does not report a mistake in a page. What it does not know, such as HTML, it prints as it stands.
+Put commands, file names and anything with `*`, `_`, `<`, `&` or a backslash in it between backticks. What is there is printed as it is, with two exceptions: a tab becomes a space, and in a table a `|` needs a backslash before it there too.
+
+`man` does not report a mistake in a page. What it does not know, such as the tags of HTML, it prints as it stands.
 
 ## Exit Status
 

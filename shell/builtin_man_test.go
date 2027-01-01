@@ -234,6 +234,9 @@ func TestOwnPages(t *testing.T) {
 		src := read(name)
 		first, _, _ := strings.Cut(src, "\n")
 		command := strings.TrimSuffix(path.Base(name), ".md")
+		if command == pageNames[":"] {
+			command = ":"
+		}
 		if slices.Contains(network, name) {
 			// The tests of netcmd compare its first line.
 		} else if b := builtinTab[command]; b == nil || always[command] == nil && !slices.Contains(ofHosts, command) {
@@ -282,6 +285,10 @@ func TestMan(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{"man one", "    first\n"},
 		{"man both", "    new\n"},
+		{"man : | head -n 1", ": - null command\n"},
+		{"man [ | head -n 1", "test - evaluate a conditional expression\n"},
+		{"man . | head -n 1", "source - run a script in the current shell\n"},
+		{"man typeset | head -n 1", "local - declare function-local variables\n"},
 		{"man one both", "    first\n\n\n    new\n"},
 		{"man ./mine.md", "Mine\n════\n\n    See it.\n"},
 		{"man one two both; echo $?", "man: no page for two\n    first\n\n\n    new\n1\n"},

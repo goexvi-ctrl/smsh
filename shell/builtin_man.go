@@ -21,14 +21,25 @@ func init() {
 //go:embed man/*.md
 var ownPages embed.FS
 
+// pageNames has the names of the pages, and so of their files, for the commands for
+// which that is not their own name.
+var pageNames = map[string]string{
+	":": "colon", // Go neither embeds a file ":.md" nor allows one in a module
+
+	// These are the same commands.
+	".":       "source",
+	"[":       "test",
+	"typeset": "local",
+}
+
 // manuals are where man looks for a page, in this order.
 var manuals []fs.FS
 
 // RegisterManual tells man where there are manual pages, besides those of this
 // package: in the top directory of pages, which can be os.DirFS of a directory or
-// an embed.FS. The page called name is the file name.md. The manual page of man
-// says what can be in one. Its first line is "# name - description", with the
-// description given to RegisterBuiltin.
+// an embed.FS. The page called name is the file name.md, except for
+// those in pageNames. The manual page of man says what can be in one. Its first line
+// is "# name - description", with the description given to RegisterBuiltin.
 //
 // It can be called several times. If a page is in more than one place, man shows
 // that of the last call, so a host can replace a page of this package. Like
@@ -101,6 +112,9 @@ func (s *Shell) manPage(name string) (string, error) {
 	if strings.Contains(name, "/") {
 		return s.readFile(name)
 	}
+	if page, ok := pageNames[name]; ok {
+		name = page
+	}
 	for _, pages := range manuals {
 		src, err := fs.ReadFile(pages, name+".md")
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -110,7 +124,7 @@ func (s *Shell) manPage(name string) (string, error) {
 	return "", fs.ErrNotExist
 }
 
-// manNames are the names of the pages that start with prefix.
+// manNames are the names that start with prefix of the commands with a page.
 func manNames(prefix string) choices {
 	c := choices{}
 	for _, pages := range manuals {
@@ -119,6 +133,12 @@ func manNames(prefix string) choices {
 			if name, ok := strings.CutSuffix(e.Name(), ".md"); ok && strings.HasPrefix(name, prefix) {
 				c[name] = ""
 			}
+		}
+	}
+	delete(c, pageNames[":"]) // that is no command
+	for name := range pageNames {
+		if strings.HasPrefix(name, prefix) {
+			c[name] = ""
 		}
 	}
 	return c

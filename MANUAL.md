@@ -34,9 +34,9 @@ the options that each one has.
     smsh -c 'commands' [name [argument ...]]
     smsh < script                     run a script from standard input
 
-The options `-e`, `-f`, `-u` and `-x` go before the rest, and are described
-under [Shell options](#shell-options-and-traps). With `-c`, the first word
-after the commands is `$0` and the others are `$1`, `$2` and so on.
+The options `-e`, `-f`, `-u`, `-x` and `-o name` go before the rest, and are
+described under [Shell options](#shell-options-and-traps). With `-c`, the first
+word after the commands is `$0` and the others are `$1`, `$2` and so on.
 
 At the terminal, smsh prints the prompt `smsh$ ` and runs each line as you
 type it. When a line leaves something open, such as a quotation mark or an
@@ -414,7 +414,8 @@ the word is hello
 
 *  An alias works from the next line on, not in the rest of its own line. The
    lines of a function or of an `if` count as one. A function keeps the aliases
-   of the time when it was defined.
+   of the time when it was defined. What is in `$( )`, or given to `eval`, is
+   read only when it runs, with the aliases that there are then.
 *  In its own text the name stands for itself, so `alias ls='ls -F'` works.
 *  `\ls` or `'ls'`, with any part of the name quoted, is the command and not the
    alias.
@@ -596,6 +597,8 @@ interactive, an error such as a division by zero ends the script.
 ## Command substitution
 
 `$(commands)` is what the commands print, without the new lines at the end.
+It waits for commands in the background too, as a pipe does, unless their output
+goes elsewhere.
 The older form `` `commands` `` does the same. The commands run in a subshell.
 
 ```sh
@@ -684,13 +687,14 @@ The others have names for `-o` too: `errexit`, `noglob`, `nounset` and
 `set -euo pipefail`. A command that ends early because the next one has read
 enough, as in `cat file | head -n 1`, has not failed.
 
-`trap 'commands' EXIT` runs the commands when the shell ends, however it ends.
-It is the place to remove a temporary file. A subshell and a nested `sh` have
-an EXIT trap of their own, and so do a background command and each part of a
-pipe but the last. `trap - EXIT` removes it. Traps for signals can be
-set but never run, but the EXIT trap does run when `^C` ends a subshell, a
-nested `sh` or a `:!` command in GoVi. A second `^C` stops the trap. The trap
-also runs when a subshell or a nested `sh` ends because nobody reads its pipe.
+`trap 'commands' EXIT` runs the commands when the shell ends, but not when `^C`
+or another signal ends the program `smsh` itself. It is the place to remove a
+temporary file. A subshell and a nested `sh` have an EXIT trap of their own, and
+so do a background command and each part of a pipe but the last. `trap - EXIT`
+removes it. Traps for signals can be set but never run, but the EXIT trap does
+run when `^C` ends a subshell, a nested `sh` or a `:!` command in GoVi. A second
+`^C` stops the trap. The trap also runs when a subshell or a nested `sh` ends
+because nobody reads its pipe.
 
 ```sh
 trap 'rm -f tmp; echo cleaned up' EXIT
@@ -724,7 +728,7 @@ the file names.
 | `. file [argument ...]`, `source` | run a script in this shell, so that what it sets stays set |
 | `alias [-p] [name[='text'] ...]` | [make a name short for a text](#aliases), or list those that are; `-p` prints them as commands |
 | `break`, `continue` | [leave a loop, or start its next round](#break-and-continue) |
-| `cd [-P] [directory]` | [change the current directory](#cd); `cd` alone goes home, `cd -` goes back |
+| `cd [-LP] [directory]` | [change the current directory](#cd); `cd` alone goes home, `cd -` goes back |
 | `command name` | run the builtin or the script even if a function has its name; `-v` prints the name, or the file of the script, if it exists, and for an alias the command that defines it |
 | `echo [-n] [-e] ...` | print the arguments; `-n` without a new line, `-e` with escapes such as `\t` |
 | `eval ...` | run the arguments as a command line |
@@ -734,8 +738,8 @@ the file names.
 | `getopts letters name` | [read the script's options](#reading-options) |
 | `help` | list the commands, with a line about each |
 | `local`, `typeset` | [declare the variables of a function](#functions) |
-| `printf format ...` | print by a format, with `%s %d %i %u %o %x %X %c %e %f %g %b %%`, widths and precisions |
-| `pwd [-P]` | print the current directory; `-P` [without symbolic links](#cd) |
+| `printf format ...` | print by a format, with `%s %d %i %u %o %x %X %c %e %E %f %g %G %b %%`, widths and precisions; an argument that is not a number gives a message and status 1 |
+| `pwd [-LP]` | print the current directory; `-P` [without symbolic links](#cd) |
 | `read [-r] [-p prompt] [name ...]` | read a line and split it among the variables; the last gets the rest; without a name, `REPLY` |
 | `readonly name[=value]` | the same as `export`; the variable can still be changed |
 | `return [n]` | leave a function or a script run with `.` |
@@ -774,7 +778,7 @@ name is standard input.
 | `sha256sum` | print the SHA-256 checksum of each file, and its name |
 | `sort [-bfnru] [-t char] [-k key ...]` | sort the lines: `-n` by number, `-f` ignoring case, `-r` in reverse; `-u` prints only the first of the lines that compare equal. `-k` sorts [by a part of the line](#sort) |
 | `tail [-n lines]`, `tail -n +line` | print the last 10 lines, or as many as given; with a `+`, everything from the line with that number on, so `tail -n +2` leaves out the first |
-| `tee [-a] file ...` | copy standard input to the files and to the output; `-a` adds to the files |
+| `tee [-a] [file ...]` | copy standard input to the files and to the output; `-a` adds to the files |
 | `tr [-cs] set1 set2`, `tr [-c] -d set1`, `tr [-c] -s set1`, `tr [-c] -ds set1 set2` | on standard input, [replace the characters of one set](#tr) with those of the other, or with `-d` delete them; `-s` prints a repeated character of the last set once; `-c` (or `-C`) takes all characters that are not in `set1` |
 | `unexpand [-a] [-t list]` | change the blanks at the start of a line to tabs, and with `-a` or `-t` all runs of two or more that reach a tab stop; `-t` is that of `expand` |
 | `uniq [-cdu]` | drop repeated neighboring lines: `-c` with counts, `-d` only repeated ones, `-u` only the others |
@@ -796,11 +800,11 @@ write `a|b` and `(ab)+` without backslashes.
 | `dirname path` | the path without its last part |
 | `du [-hks] [path ...]` | the disk space that each directory takes with all that is in it, in units of 1024 bytes, as with `-k` (on macOS the unit without `-k` is 512): `-h` prints sizes such as `1.5K` and `12M`, `-s` only the sums for the paths given. A file with several links counts once |
 | `find [path ...] [expression]` | [list the files below a directory](#find), all of them or those that pass some tests |
-| `ln [-fs] file name` | make a link; `-s` a symbolic one, `-f` replacing what is there |
+| `ln [-fs] file name` | make a link; `-s` a symbolic one, `-f` replacing a file that is there, but not a directory |
 | `ls [-1adFhlRrSt] [file ...]` | [list files and directories](#ls), one name to a line |
 | `mkdir [-p] directory ...` | create directories; `-p` with those above, and without complaint if they exist |
 | `mktemp [-d] [-t prefix \| template]` | create an empty file that only you can read, or with `-d` a directory, and print its name. It gets a new name in `$TMPDIR`, or in `/tmp`; `-t` chooses how that starts. A template such as `work.XXXXXX` is a name in the current directory in which the `X` at the end, three or more, are replaced |
-| `mv file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete. A symbolic link is moved itself, also when written as `link/` |
+| `mv [-f] file ... target` | rename, or move into a directory; it replaces an existing file without asking. To another volume it copies, with modes and modification times, and deletes the original once the copy is complete. A symbolic link is moved itself, also when written as `link/` |
 | `readlink [-fn] path ...` | print where a symbolic link leads, and fail if it is not one; `-f` prints what `realpath` does, but the last part of the path may be missing, `-n` leaves out the last new line |
 | `realpath [path ...]` | the absolute name of a file that exists, without symbolic links, `.` and `..` |
 | `rm [-fr] file ...` | delete, without asking: `-r` (or `-R`) directories and all that is in them, `-f` no complaint about missing files |
@@ -813,7 +817,7 @@ write `a|b` and `(ab)+` without backslashes.
 |---|---|
 | `cookies [-v] [-f file] [site [name]]`, `cookies -d ... site [name]`, `cookies -x ...` | [list the cookies in a file, or delete some](#cookies) |
 | `curl [option ...] url ...` | [print what a URL names](#curl), or save it, or send something there |
-| `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
+| `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %h %B %T %D %F %Z %j %s %N %n %t %%` |
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
 | `ftp [-ainvV] [-P port] [[user@]host [port]]`, `ftp [-o file] ftp://host/file` | [get files from an FTP server, and send some](#ftp) |
 | `man [-w columns] name ...` | [show the manual page of a command](#man) |
@@ -829,9 +833,9 @@ write `a|b` and `(ab)+` without backslashes.
 ### curl
 
 `curl` gets what a URL names, and prints it or puts it into a file. It knows
-`http`, `https` and `ftp`. Without one of them in the URL it takes `http`. An app
-that has smsh in it may leave out this command, and `cookies`, `ftp`, `telnet` and
-`wget` too.
+`http`, `https` and `ftp`. Without one of them in the URL it takes `http`, or `ftp` if
+the name of the host begins with `ftp.`. An app that has smsh in it may leave out
+this command, and `cookies`, `ftp`, `telnet` and `wget` too.
 
     $ curl -O https://example.com/notes.txt
     $ curl -s https://api.example.com/items | grep name
@@ -902,7 +906,8 @@ runs one. Look at it first.
 
 `wget` downloads files, each under the name at the end of its URL. One that is there
 already stays: the new one is then `name.1`, or `name.2`. It follows redirections, and
-when a connection fails it tries again and goes on where it was.
+when a connection breaks it tries again and goes on where it was, but
+not if the host is not found or refuses the connection.
 
     $ wget https://example.com/big.zip
     $ wget -c https://example.com/big.zip
@@ -910,11 +915,11 @@ when a connection fails it tries again and goes on where it was.
 
 | Option | What it does |
 |---|---|
-| `-O file` | write everything to this file, or with `-` to standard output |
+| `-O file` | write everything to this file, in place of what was in it, or with `-` to standard output |
 | `-P dir` | put the files into this directory |
 | `-c` | go on with a file of which there is a part |
 | `-nc` | leave out what is there already |
-| `-N` | get only what is newer than the file, or has another size, and replace it |
+| `-N` | get only what is newer than the file, has another size, or has no time on the server, and replace it |
 | `-i file` | take the URLs from a file, one in a line; `-` is standard input |
 | `-q`, `-nv` | print nothing, or a line for each file |
 | `-S` | print the headers |
@@ -924,7 +929,7 @@ when a connection fails it tries again and goes on where it was.
 | `--header line`, `-U agent`, `--referer url` | send this too |
 | `--post-data data`, `--post-file file` | send data by POST; with `--method`, another way, the data is that of `--body-data` or `--body-file` |
 | `--user name`, `--password password` | log in; otherwise `~/.netrc` is asked |
-| `--load-cookies file`, `--save-cookies file` | send [the cookies in a file](#cookies), and write all to a file at the end; with `--keep-session-cookies`, those of a session too |
+| `--load-cookies file`, `--save-cookies file` | send [the cookies in a file](#cookies), and write all to a file at the end, in place of what was in it; with `--keep-session-cookies`, those of a session too |
 | `--max-redirect number` | follow so many redirections (20) |
 | `--no-check-certificate`, `--no-proxy`, `-4`, `-6` | as they say |
 
@@ -952,7 +957,7 @@ redirects you. To have them always, put this into `~/.smshrc`:
 `cookies` shows what is in the file, a line for each cookie: the site, the path, the name,
 when it expires, and `https` if it goes out only with encryption. A dot before the site
 says that all hosts in it get the cookie. `session` is for one that a browser would forget
-when it is closed; `-j` leaves these out.
+when it is closed; `curl -j` does not take these from the file.
 
     $ cookies
     .example.com      /      session  2027-03-01T10:00  https
@@ -962,11 +967,11 @@ when it is closed; `-j` leaves these out.
 |---|---|
 | `cookies [site]` | list all, or those of this site and the hosts in it |
 | `cookies -v [site]` | show the values too. They are left out otherwise, as some are as good as a password |
-| `cookies -d site [name]` | delete all of a site, or the one with this name, and print what was deleted |
+| `cookies -d site [name]` | delete all of a site and the hosts in it, or those with this name, and print what was deleted |
 | `cookies -x` | delete those that have expired |
 | `cookies -f file ...` | any of these with another file than `~/.cookies` |
 
-The status is 1 if there are none for the site, and the file then stays as it was. To
+If there are none for the site, the file stays as it was, and the status is 1, or 0 with `-x`. To
 delete all, `rm` the file. That makes only your side forget a login: for the site it goes
 on until you log out there, or it expires.
 
@@ -1010,8 +1015,8 @@ has the host, its name and password are used:
 
     machine ftp.example.com login me password secret
 
-In a script the commands come from a here document. Nothing is asked then, and the
-status is 1 if one of the commands failed, or the login, after which ftp ends:
+In a script the commands come from a here document. Nothing is asked then. The status
+is 1 if one of the commands failed, but those after it are still carried out:
 
     ftp -n ftp.example.com <<END
     user me secret
@@ -1029,7 +1034,8 @@ ends ftp and not only the transfer.
 
 `curl` and `wget` use the proxies in the variables `http_proxy`, `https_proxy` and
 `all_proxy`, but not for the hosts in `no_proxy`, which are separated by commas. They
-need not be exported. `HTTP_PROXY` in capitals does not count; the others do.
+need not be exported. `HTTP_PROXY` in capitals does not count; the others do. None of them
+counts for `localhost` and `127.0.0.1`, and FTP uses no proxy, not even that of `-x`.
 
 ### pbcopy and pbpaste
 
@@ -1078,7 +1084,7 @@ Only some apps have the command, and a terminal has no need of it.
 
 | Usage | What it does |
 |---|---|
-| `addfolder` | choose a folder, and add it under its own name, with a `-` for each blank in it |
+| `addfolder` | choose a folder, and add it under its own name, with `-` in place of blanks |
 | `addfolder name` | the same, under this name |
 | `addfolder -l` | list the folders added, and where they are |
 | `addfolder -r folder ...` | give up folders |
@@ -1276,9 +1282,10 @@ src/note
 screen, and a screen at a time like [`more`](#more). `-w 60` makes the lines at most 60
 columns long; if the width of the screen is not known, that is 80.
 
-`man` is the only command of smsh that has a page: [`man man`](shell/man/man.md) says how
-pages are found and how to write one. An app can add pages of its own. For a name without
-a page, `man` fails with status 1.
+Every command of smsh has a page, with its options, examples and statuses; they are in
+[`shell/man`](shell/man) and [`shell/netcmd/man`](shell/netcmd/man) too.
+[`man man`](shell/man/man.md) says how pages are found and how to write one. An app can
+add pages of its own. For a name without a page, `man` fails with status 1.
 
 ### more
 
@@ -1308,7 +1315,8 @@ again. The line found moves to the top of the screen.
 
 Several files are shown as one text, with the name of each before it. Control
 characters look like `^[`, and bytes that are not UTF-8 like `<80>`. Of a very
-long text, `more` keeps the last 64 MB for going back.
+long text, `more` keeps only the last part for going back: at most 64 MB, and less
+if the lines are short.
 
 `more` needs a terminal. When its output goes to a file or a pipe, in a
 background command, or in an app that has no terminal for it, it copies its
