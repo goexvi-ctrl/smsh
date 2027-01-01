@@ -185,6 +185,10 @@ func (s *ftpServer) serve(conn net.Conn) {
 				return
 			}
 			data, _ := io.ReadAll(c)
+			if arg == "later" {
+				say("451 Later")
+				continue
+			}
 			s.mu.Lock()
 			if cmd == "STOR" {
 				text = ""
@@ -254,6 +258,8 @@ func TestFTPURLs(t *testing.T) {
 			{"curl -T up URL/", "0\n"},
 			{"curl -a -T up URL/up; curl URL/up", "new\nnew\n0\n"},
 			{"curl -s -T up URL/denied", "25\n"},
+			{"echo in | curl -sS --retry 2 --retry-delay 0.001 -T - URL/later",
+				"curl: (65) The server says: 451 Later; what was read from standard input cannot be sent again\n65\n"},
 			{"curl 'URL/a%0D%0ADELE%20doc'", "curl: (3) the URL has a control character\n3\n"},
 
 			{"wget URL/doc", "URL/doc\nsaving to doc\ndoc: saved 20 bytes\n\n0\n"},

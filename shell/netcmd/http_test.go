@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -140,6 +141,9 @@ func TestCurl(t *testing.T) {
 		{"curl --data-binary @f.txt URL/", "POST /" + form + " <one\r\ntwo\n>\n0\n"},
 		{"curl --data-raw @f.txt URL/", "POST /" + form + " <@f.txt>\n0\n"},
 		{"echo in | curl -d @- URL/", "POST /" + form + " <in>\n0\n"},
+		{"echo in | curl -d @- URL/a URL/b", "POST /a" + form + " <in>\nPOST /b" + form + " <in>\n0\n"},
+		{"echo in | curl -T - URL/a URL/b",
+			"PUT /a <in\n>\ncurl: (65) what was read from standard input cannot be sent again\n65\n"},
 		{"curl --data-urlencode 'q=a b&é' --data-urlencode '=x/' --data-urlencode n@f.txt URL/",
 			"POST /" + form + " <q=a+b%26%C3%A9&x%2F&n=one%0D%0Atwo%0A>\n0\n"},
 		{"curl -G -d a=1 -d b=2 'URL/?z=0'", "GET /?z=0&a=1&b=2 <>\n0\n"},
@@ -168,6 +172,10 @@ func TestCurl(t *testing.T) {
 		{"curl 'http://a b/'", "curl: (3) http://a b/: there is a space in the URL; write it as %20\n3\n"},
 		{"curl -s http://127.0.0.1:1/", "7\n"},
 		{"curl -I -d x URL/", "curl: (2) only one of -I, -d, -F and -T can be used\n2\n"},
+		{"curl -G -d a=1 -F b=2 URL/", "curl: (2) only one of -I, -d, -F and -T can be used\n2\n"},
+		{"curl -G -d a=1 -T f.txt URL/", "curl: (2) only one of -I, -d, -F and -T can be used\n2\n"},
+		{"curl -G -I -d a=1 URL/none | head -n 1", "HTTP/1.1 404 Not Found\n0\n"},
+		{"curl --proto =HTTPS,Http URL/a", "GET /a <>\n0\n"},
 
 		{"curl -r 2-4 URL/doc", "2340\n"},
 		{"curl -C 15 URL/doc", "fghij0\n"},
@@ -176,6 +184,9 @@ func TestCurl(t *testing.T) {
 		{"curl -C - URL/doc", "curl: (2) -C - needs a file, with -o or -O\n2\n"},
 
 		{"curl -w '%{http_code} %{size_download} %{content_type} 1%%\\n' URL/doc", document + "200 20 text/plain 1%\n0\n"},
+		{"echo '%{http_code}' >w; curl -w @w URL/a", "GET /a <>\n200\n0\n"},
+		{"echo '%{http_code}' | curl -w @- URL/a URL/b", "GET /a <>\n200\nGET /b <>\n200\n0\n"},
+		{"curl -w @none URL/a", "curl: (26) -w: none: no such file or directory\n26\n"},
 		{"curl -L -d abc -w '%{num_redirects} %{url_effective} %{method} %{size_upload}\\n' URL/to/307",
 			"POST /end" + form + " <abc>\n1 URL/end POST 3\n0\n"},
 		{"curl -w '%{redirect_url}\\n' URL/to/301", "URL/end\n0\n"},
@@ -203,6 +214,10 @@ func TestCurlRedirects(t *testing.T) {
 		{"curl -L -X POST -d x URL/to/302", "POST /end <>\n0\n"},
 		{"curl -L -T f.txt URL/to/302", "PUT /end <file>\n0\n"},
 		{"echo in | curl -L -T - URL/to/307", "curl: (65) what was read from standard input cannot be sent again\n65\n"},
+		{"curl -L --max-redirs 0 -w '%{http_code} %{num_redirects} %{redirect_url}\n' URL/to/302",
+			"curl: (47) Maximum (0) redirects followed\n302 0 URL/end\n47\n"},
+		{"curl -L --max-redirs 0 URL/a", "GET /a <>\n0\n"},
+		{"curl --max-redirs 0 URL/to/302", "0\n"},
 		{"curl -L --max-redirs 2 URL/loop", "curl: (47) Maximum (2) redirects followed\n47\n"},
 		{"curl -L URL/file", "curl: (1) redirected to file:///etc/passwd: unsupported protocol\n1\n"},
 
@@ -236,6 +251,8 @@ func TestCurlFiles(t *testing.T) {
 		{"printf 01234 >p; curl -s -C - -o p URL/whole; curl -s -C - -o p URL/none; cat p", "012340\n"},
 		{"curl -R -o t URL/doc; ls -l t | grep -c 'Mar  5  2024'", "1\n0\n"},
 		{"curl -D h -o a URL/doc; head -n 1 h", "HTTP/1.1 200 OK\n0\n"},
+		{"curl -L -D h -o a -o b URL/to/302 URL/none; grep HTTP h", "HTTP/1.1 302 Found\nHTTP/1.1 200 OK\nHTTP/1.1 404 Not Found\n0\n"},
+		{"curl -o 1 -o 2 URL/1 --url URL/2 --url URL/3 -- URL/4; cat 1 2", "GET /3 <>\nGET /4 <>\nGET /1 <>\nGET /2 <>\n0\n"},
 		{"curl -s -o a -w '%{filename_effective}\\n' URL/doc", "a\n0\n"},
 	})
 	if got := names(t, filepath.Join(dir, "new")); got != "a doc" {
@@ -277,6 +294,107 @@ func TestCurlForm(t *testing.T) {
 	}
 }
 
+// busyServer answers 503 to the first request for a path, and tells of the next
+// one. After that for /gone it takes no more connections.
+func busyServer(t *testing.T) *httptest.Server {
+	seen := map[string]bool{}
+	var mu sync.Mutex
+	var s *httptest.Server
+	s = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		again := seen[r.URL.Path]
+		seen[r.URL.Path] = true
+		mu.Unlock()
+		if again {
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+				told(w, r)
+				return
+			}
+			n := r.FormValue("n")
+			if file, _, err := r.FormFile("n"); err == nil {
+				data, _ := io.ReadAll(file)
+				n = "file " + string(data)
+			}
+			fmt.Fprintf(w, "n=%s m=%s\n", n, r.FormValue("m"))
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		if r.URL.Path == "/gone" {
+			s.Listener.Close()
+			w.Header().Set("Connection", "close")
+		}
+		w.Header().Set("Last-Modified", modified.Format(http.TimeFormat))
+		http.Error(w, "later", 503)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestCurlRetry(t *testing.T) {
+	s := busyServer(t)
+	sh, dir := newShell(t)
+	write(t, dir, "f.txt", "file")
+	const again = "curl -s -S --retry 2 --retry-delay 0.001 "
+	const form = " Content-Type=application/x-www-form-urlencoded"
+	runCases(t, sh, s.URL, []testCase{
+		// Standard input is sent again, or that fails.
+		{"printf in | " + again + "-d @- URL/1", "POST /1" + form + " <in>\n0\n"},
+		{"printf in | " + again + "-F n=@- -F 'm=<f.txt' URL/2", "n=file in m=file\n0\n"},
+		{"printf in | " + again + "-F 'n=<-' -F 'm=<-' URL/3", "n=in m=\n0\n"},
+		{again + "-T f.txt URL/4", "PUT /4 <file>\n0\n"},
+		{"printf in | " + again + "-w '%{http_code}\n' -T - URL/5",
+			"curl: (65) The requested URL returned error: 503; what was read from standard input cannot be sent again\n503\n65\n"},
+		{"printf in | " + again + "--retry-all-errors -T - URL/5 URL/6",
+			"PUT /5 <in>\ncurl: (65) what was read from standard input cannot be sent again\n65\n"},
+
+		{again + "-D h URL/7; grep HTTP h", "GET /7 <>\n" + "HTTP/1.1 503 Service Unavailable\nHTTP/1.1 200 OK\n0\n"},
+		// What -w prints is of the last try.
+		{again + "-w '%{size_header}\n' URL/8; curl -s -D h URL/8; wc -c <h | tr -d ' '", "GET /8 <>\n112\nGET /8 <>\n112\n0\n"},
+		{again + "-R -o t URL/9; ls -l t | grep -c 'Mar  5  2024'", "0\n1\n"},
+		{"curl -s --retry 1 --retry-connrefused --retry-delay 0.001 -w '%{http_code} %{size_header} %{time_starttransfer}" +
+			" %{time_connect} <%{remote_ip}> <%{remote_port}>\n' URL/gone", "000 0 0.000000 0.000000 <> <>\n7\n"},
+	})
+}
+
+// As long as nothing has been read, standard input can be sent in the next try.
+func TestCurlRetryUnread(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	s := &http.Server{Addr: addr, Handler: http.HandlerFunc(told)}
+	defer s.Close()
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		s.ListenAndServe()
+	}()
+	sh, _ := newShell(t)
+	runCases(t, sh, "http://"+addr, []testCase{
+		{"printf in | curl -s --retry 100 --retry-delay 0.02 --retry-connrefused -T - URL/a", "PUT /a <in>\n0\n"},
+	})
+}
+
+func TestOnce(t *testing.T) {
+	sh, _ := newShell(t)
+	b, err := (&command{sh: sh, in: strings.NewReader("in")}).fileBody("-", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := b.reader()
+	second, _ := b.reader()
+	if data, err := io.ReadAll(second); string(data) != "in" || err != nil {
+		t.Errorf("read %q, %v", data, err)
+	}
+	if _, err := first.Read(make([]byte, 1)); err != errOnce {
+		t.Errorf("the other one: %v", err)
+	}
+	if _, err := b.reader(); err != errOnce {
+		t.Errorf("a third one: %v", err)
+	}
+}
+
 func TestTLS(t *testing.T) {
 	s := httptest.NewUnstartedServer(http.HandlerFunc(told))
 	s.Config.ErrorLog = nil
@@ -313,6 +431,11 @@ func TestProxy(t *testing.T) {
 		{"ALL_PROXY=URL; curl http://a.test/x", "proxy for http://a.test/x\n0\n"},
 		{"unset ALL_PROXY; curl -x URL http://127.0.0.1:1/x", "proxy for http://127.0.0.1:1/x\n0\n"},
 		{"http_proxy=URL; curl -s -x '' http://127.0.0.1:1/", "7\n"},
+		{"curl -s -x URL --noproxy '' http://127.0.0.1:1/x http://localhost:1/y",
+			"proxy for http://127.0.0.1:1/x\nproxy for http://localhost:1/y\n0\n"},
+		{"curl -s -x URL --noproxy 'a.test, 127.0.0.0/8' http://localhost:1/x http://a.test:1/y http://127.0.0.1:1/", "proxy for http://localhost:1/x\n7\n"},
+		{"curl -s -x URL --noproxy .localhost http://127.0.0.1:1/x http://localhost:1/", "proxy for http://127.0.0.1:1/x\n7\n"},
+		{"curl -s -x URL --noproxy '*' http://127.0.0.1:1/", "7\n"},
 		{"curl -x ftp://x http://a.test/", "curl: (2) proxy ftp://x: unsupported kind of proxy\n2\n"},
 	})
 }
@@ -406,6 +529,7 @@ func TestWget(t *testing.T) {
 		{"wget -nv --user x URL/login", "wget: URL/login: the server wants a user and a password (401)\n6\n"},
 		{"wget -q http://127.0.0.1:1/ URL/none URL/doc", "4\n"},
 		{"wget -q --max-redirect 2 URL/loop", "8\n"},
+		{"wget -q --max-redirect 0 URL/to/302", "8\n"},
 		{"wget -q URL/file", "1\n"},
 		{"wget --spider URL/doc", "URL/doc\nit is there: 20B text/plain\n0\n"},
 		{"wget -q --spider URL/none", "8\n"},

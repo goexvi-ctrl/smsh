@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -126,8 +127,15 @@ func (c *command) transport(n *network) (*http.Transport, error) {
 		default:
 			return nil, fmt.Errorf("proxy %s: unsupported kind of proxy", p)
 		}
-		if n.proxy.given && !n.noProxy.given {
-			t.Proxy = http.ProxyURL(u) // for local servers too
+		if n.proxy.given {
+			find := proxies.ProxyFunc()
+			t.Proxy = func(r *http.Request) (*url.URL, error) {
+				// It is for local servers too, for which find never returns it.
+				if host := r.URL.Hostname(); !n.noProxy.given || local(host) && !listed(host, n.noProxy.value) {
+					return u, nil
+				}
+				return find(r.URL)
+			}
 		}
 	}
 	if t.Proxy == nil && !n.noProxies {
@@ -135,6 +143,27 @@ func (c *command) transport(n *network) (*http.Transport, error) {
 		t.Proxy = func(r *http.Request) (*url.URL, error) { return find(r.URL) }
 	}
 	return t, nil
+}
+
+// local reports whether host is this one, by the names that the package httpproxy
+// makes an exception for.
+func local(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+// listed reports whether a local host is in the list of --noproxy.
+func listed(host, list string) bool {
+	ip := net.ParseIP(host)
+	for _, name := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' }) {
+		_, block, err := net.ParseCIDR(name)
+		switch {
+		case name == "*", ip == nil && strings.EqualFold(strings.Trim(name, "."), host),
+			ip != nil && ip.Equal(net.ParseIP(strings.Trim(name, "[]"))),
+			ip != nil && err == nil && block.Contains(ip):
+			return true
+		}
+	}
+	return false
 }
 
 func firstOf(a, b string) string {
@@ -178,17 +207,40 @@ type body struct {
 	once bool  // it cannot be read a second time, as standard input
 	kind string
 
-	opened bool
+	used atomic.Bool // reading has begun, which counts with once
 }
 
 var errOnce = errors.New("what was read from standard input cannot be sent again")
 
 func (b *body) reader() (io.ReadCloser, error) {
-	if b.once && b.opened {
+	if !b.once {
+		return b.open()
+	}
+	if b.used.Load() {
 		return nil, errOnce
 	}
-	b.opened = true
-	return b.open()
+	r, err := b.open()
+	if err != nil {
+		return nil, err
+	}
+	return &onceReader{ReadCloser: r, b: b}, nil
+}
+
+// A onceReader reads a body that cannot be read twice. If there are several, as
+// the package http can still hold that of an earlier request, only the first
+// that begins gets it.
+type onceReader struct {
+	io.ReadCloser
+	b     *body
+	begun bool
+}
+
+func (r *onceReader) Read(p []byte) (int, error) {
+	if !r.begun && !r.b.used.CompareAndSwap(false, true) {
+		return 0, errOnce
+	}
+	r.begun = true
+	return r.ReadCloser.Read(p)
 }
 
 func textBody(data, kind string) *body {
@@ -236,7 +288,8 @@ type request struct {
 	// is on the server of the first one.
 	login   func(u *url.URL, original bool) (user, password string, ok bool)
 	trusted bool // the login is for all servers
-	most    int  // redirections to follow; -1 is no limit
+	follow  bool // redirections
+	most    int  // so many of them; -1 is no limit
 	allowed func(scheme string) bool
 	jar     *cookieJar // or nil
 
@@ -347,7 +400,7 @@ func (r *request) do(ctx context.Context, t http.RoundTripper) (resp *http.Respo
 			r.jar.receive(at, resp.Header.Values("Set-Cookie"))
 		}
 		var next *url.URL
-		if r.most != 0 {
+		if r.follow {
 			if next, err = redirected(resp); err != nil {
 				resp.Body.Close()
 				return nil, hops, err
