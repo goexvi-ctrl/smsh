@@ -28,9 +28,10 @@ type DialFunc func(ctx context.Context, address string) (net.Conn, error)
 
 // RegisterTelnet adds the command telnet, which makes its connections with dial, or
 // by itself if that is nil. Register adds it too, with nil; a host that wants both calls
-// this after it. Like shell.RegisterBuiltin it is for all shells, and to be called before
-// starting any.
+// this after it. Either also adds the manual pages of this package, all of them. Like
+// shell.RegisterBuiltin it is for all shells, and to be called before starting any.
 func RegisterTelnet(dial DialFunc) {
+	registerPages()
 	if dial == nil {
 		dial = func(ctx context.Context, address string) (net.Conn, error) {
 			return (&network{connect: telnetPatience}).dial(ctx, "tcp", address)

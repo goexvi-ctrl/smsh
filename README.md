@@ -375,7 +375,8 @@ like any other builtin and can be redirected and piped:
 
 `man name` shows the file `name.md` as text, to the width of your [`Terminal`](#paging)
 or of 80 columns.  The pages of smsh itself are in the package, so `man man` works without
-any setup.  Before the first shell, say where yours are:
+any setup, and [`netcmd`](#the-network) adds those of its commands when you register them.
+After that, and before the first shell, say where yours are:
 
     shell.RegisterManual(os.DirFS("/usr/local/share/myapp/man"))
 
@@ -576,7 +577,7 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
     shell/manpage.go       turns a manual page into text
-    shell/man/             the manual pages
+    shell/man/             the manual pages; those of netcmd are in shell/netcmd/man
     shell/netcmd/          cookies, curl, ftp, telnet and wget, which a host
                            registers
     swift/                 the app's side of addfolder, pbcopy, pbpaste and open,

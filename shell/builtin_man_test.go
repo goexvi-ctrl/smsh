@@ -2,8 +2,10 @@ package shell
 
 import (
 	"io/fs"
+	"maps"
 	"math/rand"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -200,26 +202,42 @@ func pageAnchors(blocks []pageBlock) []string {
 	return anchors
 }
 
-// The pages of this package keep to the rules, and fit any screen.
+// The pages of this package and of netcmd keep to the rules, and fit any screen.
 func TestOwnPages(t *testing.T) {
-	names, err := fs.Glob(ownPages, "man/*.md")
-	if err != nil || len(names) == 0 {
-		t.Fatal(names, err)
+	own, err := fs.Glob(ownPages, "man/*.md")
+	if err != nil || len(own) == 0 {
+		t.Fatal(own, err)
+	}
+	files := os.DirFS(".")
+	network, err := fs.Glob(files, "netcmd/man/*.md")
+	if err != nil {
+		t.Fatal(err)
 	}
 	read := func(name string) string {
-		src, _ := ownPages.ReadFile(name)
+		src, _ := fs.ReadFile(files, name)
 		return string(src)
 	}
 	exists := func(page, anchor string) bool {
-		_, blocks := parsePage(read("man/" + page + ".md"))
+		_, blocks := parsePage(read("man/"+page+".md") + read("netcmd/man/"+page+".md"))
 		return len(blocks) > 0 && (anchor == "" || slices.Contains(pageAnchors(blocks), anchor))
 	}
-	for _, name := range names {
+
+	// The commands that only a host registers are there for their descriptions.
+	always, wasFolders := maps.Clone(builtinTab), folders
+	defer func() { builtinTab, folders = always, wasFolders }()
+	RegisterFolders(nil)
+	RegisterClipboard(nil)
+	RegisterOpener(nil)
+	ofHosts := regexp.MustCompile(`(?m)^[^#\s]+`).FindAllString(read("man/HOST-COMMANDS.txt"), -1)
+
+	for _, name := range slices.Concat(own, network) {
 		src := read(name)
 		first, _, _ := strings.Cut(src, "\n")
-		command := strings.TrimSuffix(strings.TrimPrefix(name, "man/"), ".md")
-		if b := builtinTab[command]; b == nil {
-			t.Errorf("%s: there is no such command", name)
+		command := strings.TrimSuffix(path.Base(name), ".md")
+		if slices.Contains(network, name) {
+			// The tests of netcmd compare its first line.
+		} else if b := builtinTab[command]; b == nil || always[command] == nil && !slices.Contains(ofHosts, command) {
+			t.Errorf("%s: there is no such command, or only if a host registers it, and man/HOST-COMMANDS.txt does not say so", name)
 		} else if want := "# " + command + " - " + b.desc; first != want {
 			t.Errorf("%s starts with %q, and not as help has it, %q", name, first, want)
 		}

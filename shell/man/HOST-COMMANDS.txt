@@ -1,0 +1,9 @@
+# Commands with a page here that are not always there: the app that smsh runs in
+# has to register them. TestOwnPages fails for a page whose command does not
+# exist ("there is no such command"). For these it makes an exception, as it reads
+# this file. There is one name to a line, and a # starts a comment.
+
+addfolder
+open
+pbcopy
+pbpaste

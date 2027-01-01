@@ -30,9 +30,9 @@ import (
 	"github.com/goexvi-ctrl/smsh/shell"
 )
 
-// Register adds cookies, curl, ftp, telnet and wget to the builtin commands. Like
-// shell.RegisterBuiltin it is for all shells, and to be called before starting
-// any. A host that does not want one of them takes it away again with
+// Register adds cookies, curl, ftp, telnet and wget to the builtin commands, and
+// their manual pages to those of man. Like shell.RegisterBuiltin it is for all
+// shells, and to be called before starting any. A host that does not want one of them takes it away again with
 // shell.UnregisterBuiltin.
 func Register() {
 	shell.RegisterBuiltin("cookies", "list and delete cookies", builtin("cookies", runCookies))
