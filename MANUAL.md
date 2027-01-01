@@ -813,10 +813,44 @@ write `a|b` and `(ab)+` without backslashes.
 |---|---|
 | `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
+| `open file ...`, `open link ...` | on an iPad or iPhone, [show files, or open links](#open) |
+| `pbcopy`, `pbpaste` | on an iPad or iPhone, [copy to the clipboard, and paste from it](#pbcopy-and-pbpaste) |
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
 | `sleep seconds` | wait; the number can have a fraction |
 | `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
+
+### pbcopy and pbpaste
+
+`pbcopy` puts its standard input on the clipboard, and `pbpaste` prints the text that
+is there:
+
+    $ ls -l | pbcopy
+    $ pbpaste > notes.txt
+    $ pbpaste | sort | pbcopy
+
+They are the commands of macOS, without their options. Like `addfolder` they are
+there only in some apps.
+
+`pbcopy` takes UTF-8 text, 16 MB at most, and otherwise leaves the clipboard as it
+was. `pbpaste` adds no new line at the end, and prints nothing if there is no text on
+the clipboard, such as when it has a picture. iOS may ask you whether the app
+can have what another app has copied. If you say no, `pbpaste` fails.
+
+### open
+
+`open` shows files on the screen, and opens links in the app for them:
+
+    $ open report.pdf photo.jpg
+    $ open https://go.dev
+
+What files it can show, and where, is up to the app that the shell is in. It does not
+wait until you have closed them. The status is 1 if something could not be opened;
+the others are, all the same.
+
+What has the name of a file is a file, even if it looks like a link, and
+`file:///path` is one too. There is no `-a` to choose an app. Like `addfolder` the
+command is there only in some apps.
 
 ### addfolder
 
