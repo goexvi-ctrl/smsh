@@ -832,7 +832,7 @@ Only some apps have the command, and a terminal has no need of it.
 
 | Usage | What it does |
 |---|---|
-| `addfolder` | choose a folder, and add it under its own name |
+| `addfolder` | choose a folder, and add it under its own name, with a `-` for each blank in it |
 | `addfolder name` | the same, under this name |
 | `addfolder -p path [name]` | open the dialog at `path`, so that you only have to agree |
 | `addfolder -l` | list the folders added, and where they are |

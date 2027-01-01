@@ -371,6 +371,13 @@ its side of it before the first shell:
 
 Any shell can call them, so they have to be safe for concurrent use.
 
+[swift/AddedFolders.swift](swift/AddedFolders.swift) does all this on the side of
+Swift: the dialog, the links and the bookmarks by which the app gets into the folders
+again the next time it starts.  Add this repository as a Swift package, or copy the
+file, which needs no other.  Your part is to connect it to the three methods.  Its
+`iCloudLink` is the path of a link to iCloud Drive; export it as `ICLOUD`, and
+`addfolder -p $ICLOUD/Projects` opens the dialog there.
+
 ### Several shells
 
 A process can have any number of shells, each in a goroutine of its own and with
@@ -450,3 +457,4 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
+    swift/                 the app's side of addfolder, for iOS (Package.swift)
