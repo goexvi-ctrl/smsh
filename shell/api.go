@@ -149,6 +149,38 @@ type Terminal interface {
 	Keys() (keys io.Reader, release func(), err error)
 }
 
+// A Mode is how a ModeTerminal passes on what is typed.
+type Mode int
+
+const (
+	// Lines is what a command finds: a line is shown as it is typed, can be
+	// corrected, and comes when Return is pressed.
+	Lines Mode = iota
+	// Hidden is Lines with nothing shown, as for a password.
+	Hidden
+	// Raw passes on each key at once, as it is sent, and does not show it. ^C is
+	// a key like the others. What is written goes to the screen as it is: a \n
+	// does not return to the first column.
+	Raw
+)
+
+// A ModeTerminal is a Terminal for commands such as telnet, for which another
+// computer may do what the terminal does for others.
+type ModeTerminal interface {
+	Terminal
+
+	// Input is Keys in the mode m. In Lines and Hidden ^] ends a line as Return
+	// does, and is its last byte. An interrupt there makes a Read fail.
+	//
+	// release makes a Read that waits fail. What was typed and not read is for
+	// whoever reads next, except for the rest of a Hidden line, which is dropped.
+	Input(m Mode) (in io.Reader, release func(), err error)
+
+	// Resized has f called after each change of the Size, until stop is called.
+	// f does not wait.
+	Resized(f func()) (stop func())
+}
+
 // A CloudSigner is a Terminal with a sign of its own for a file that is not
 // downloaded from iCloud, which ls puts after its name. The one of the Files app
 // is no character, so an app that wants it has CloudSign return one for private

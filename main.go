@@ -34,6 +34,7 @@ func main() {
 		os.Exit(0)
 	}
 
+	shell.RegisterTelnet(nil)
 	sh := shell.New()
 	so := shell.Options{
 		Errexit: opts.Errexit,
