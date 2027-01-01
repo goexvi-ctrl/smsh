@@ -23,15 +23,12 @@ type Folder struct {
 type Folders interface {
 	// Add asks the user for a folder, makes a link to it and remembers it. The
 	// name is that for the link, and not that of a folder in List; if it is "",
-	// Add takes the folder's own, and changes it if it is in use. If path is
-	// not "" it is the absolute path at which to start asking, which may have
-	// symbolic links in it and need not exist. What the user chooses counts,
-	// wherever it is.
+	// Add takes the folder's own, and changes it if it is in use.
 	//
 	// Add returns when ctx is done, and then adds nothing. ctx is, or comes
 	// from, the one that the host gave to SetContext. If the user chooses
 	// nothing the error is ErrNoFolder.
-	Add(ctx context.Context, name, path string) (Folder, error)
+	Add(ctx context.Context, name string) (Folder, error)
 
 	// Release gives up the folder with a name from List: it removes the link and
 	// ends the access, even if a shell is in it. It does nothing to the folder
@@ -59,9 +56,8 @@ func RegisterFolders(f Folders) {
 
 func biAddFolder(s *Shell, sio *IO, args []string) int {
 	type addFolderOpts struct {
-		List    bool   `getopt:"--list -l list the folders added, and where they are"`
-		Path    string `getopt:"--path=PATH -p open the dialog at PATH"`
-		Release bool   `getopt:"--release -r give up the folders named, which stay as they are"`
+		List    bool `getopt:"--list -l list the folders added, and where they are"`
+		Release bool `getopt:"--release -r give up the folders named, which stay as they are"`
 	}
 	opts := &addFolderOpts{}
 	rest, ok := parseFlags("addfolder", opts, args, sio)
@@ -69,12 +65,12 @@ func biAddFolder(s *Shell, sio *IO, args []string) int {
 		return 2
 	}
 	usage := func() int {
-		errf(sio, "addfolder", "usage: addfolder [-p path] [name] | addfolder -l | addfolder -r folder...")
+		errf(sio, "addfolder", "usage: addfolder [name] | addfolder -l | addfolder -r folder...")
 		return 2
 	}
 	switch {
 	case opts.List:
-		if opts.Release || opts.Path != "" || len(rest) > 0 {
+		if opts.Release || len(rest) > 0 {
 			return usage()
 		}
 		out := &textOut{sio: sio, cmd: "addfolder"}
@@ -83,7 +79,7 @@ func biAddFolder(s *Shell, sio *IO, args []string) int {
 		}
 		return out.finish(0)
 	case opts.Release:
-		if opts.Path != "" || len(rest) == 0 {
+		if len(rest) == 0 {
 			return usage()
 		}
 		status := 0
@@ -110,15 +106,7 @@ func biAddFolder(s *Shell, sio *IO, args []string) int {
 			return errf(sio, "addfolder", "%s: %v", name, err)
 		}
 	}
-	path := opts.Path
-	if path != "" {
-		// With its links, as the host may know more about them.
-		var err error
-		if path, err = s.logicalPath(path); err != nil {
-			return errf(sio, "addfolder", "%s: %s", opts.Path, pathErr(err))
-		}
-	}
-	f, err := folders.Add(s.ctx, name, path)
+	f, err := folders.Add(s.ctx, name)
 	switch {
 	case err != nil && s.ctx.Err() != nil:
 		return statusInterrupted
@@ -136,7 +124,7 @@ func checkFolderName(name string) error {
 	case name == "" || name == "." || name == "..":
 		return errors.New("not a name for a folder")
 	case strings.Contains(name, "/"):
-		return errors.New("a name cannot have a / in it; -p says where to look")
+		return errors.New("a name cannot have a / in it")
 	case strings.ContainsFunc(name, unicode.IsControl):
 		return errors.New("a name cannot have control characters in it")
 	}
@@ -219,11 +207,8 @@ func movedToPrivate(path string) bool {
 }
 
 // completeFolder completes an argument of addfolder, given the words before it.
-// Only -p and -r take something that exists.
+// Only -r takes something that exists.
 func (s *Shell) completeFolder(w typedWord, before []string) Completion {
-	if n := len(before); n > 0 && (before[n-1] == "-p" || before[n-1] == "--path") {
-		return s.completeFile(w, true, false, true)
-	}
 	release := false
 	for _, word := range before {
 		release = release || word == "-r" || word == "--release"

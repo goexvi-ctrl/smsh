@@ -787,7 +787,7 @@ write `a|b` and `(ab)+` without backslashes.
 
 | Command | What it does |
 |---|---|
-| `addfolder [-p path] [name]`, `addfolder -l`, `addfolder -r folder ...` | on an iPad or iPhone, [get access to another folder](#addfolder), list those you have added, or give some up |
+| `addfolder [name]`, `addfolder -l`, `addfolder -r folder ...` | on an iPad or iPhone, [get access to another folder](#addfolder), list those you have added, or give some up |
 | `basename path [suffix]` | the last part of the path, without the suffix |
 | `chmod mode file ...` | set the permissions; the mode is octal, such as 644 |
 | `cp [-fr] file ... target` | copy; `-r` (or `-R`) for directories, in which symbolic links are copied as links, and FIFOs and devices not at all |
@@ -834,12 +834,10 @@ Only some apps have the command, and a terminal has no need of it.
 |---|---|
 | `addfolder` | choose a folder, and add it under its own name, with a `-` for each blank in it |
 | `addfolder name` | the same, under this name |
-| `addfolder -p path [name]` | open the dialog at `path`, so that you only have to agree |
 | `addfolder -l` | list the folders added, and where they are |
 | `addfolder -r folder ...` | give up folders |
 
-With `-p` look at the line that is printed: if the dialog cannot show `path` it
-opens somewhere else, and what you choose there is added.
+The dialog opens where you last were in it.
 
 `-r` takes the name of a folder, the path of its link or its real path. Tab
 completes them. The link goes, and the app can no longer open the folder, so
@@ -851,7 +849,7 @@ not on the folder, but leave it to `-r` to remove it: the app makes it
 again the next time it starts. Commands on what is inside, such as
 `rm name/file`, act on the real files.
 
-The long options are `--path`, `--list` and `--release`.
+The long options are `--list` and `--release`.
 
 ### cd
 

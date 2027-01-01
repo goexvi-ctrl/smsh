@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// fakeFolders are the folders of a host whose user always chooses /var/real/NAME,
-// or the folder at which the dialog opens.
+// fakeFolders are the folders of a host whose user always chooses /var/real/NAME.
 type fakeFolders struct {
 	mu    sync.Mutex
 	home  string
@@ -24,10 +23,10 @@ type fakeFolders struct {
 
 type paneKey struct{}
 
-func (f *fakeFolders) Add(ctx context.Context, name, path string) (Folder, error) {
+func (f *fakeFolders) Add(ctx context.Context, name string) (Folder, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.asked = append(f.asked, name+"|"+path)
+	f.asked = append(f.asked, "<"+name+">")
 	f.pane = ctx.Value(paneKey{})
 	if f.wait != nil {
 		close(f.wait)
@@ -40,10 +39,7 @@ func (f *fakeFolders) Add(ctx context.Context, name, path string) (Folder, error
 	if name == "" {
 		name = "Chosen"
 	}
-	if path == "" {
-		path = "/private/var/real/" + name
-	}
-	folder := Folder{Name: name, Path: path, Link: f.home + "/" + name}
+	folder := Folder{Name: name, Path: "/private/var/real/" + name, Link: f.home + "/" + name}
 	f.list = append(f.list, folder)
 	return folder, nil
 }
@@ -88,24 +84,17 @@ func withFolders(t *testing.T, list ...Folder) (*Shell, *fakeFolders) {
 
 func TestAddFolder(t *testing.T) {
 	sh, f := withFolders(t)
-	os.MkdirAll(f.home+"/a/b", 0o777)
-	os.Symlink("a/b", f.home+"/cloud")
 	for _, tc := range []struct{ src, asked, want string }{
-		{"addfolder", "|", "~/Chosen -> /private/var/real/Chosen\n0\n"},
-		{"addfolder Work", "Work|", "~/Work -> /private/var/real/Work\n0\n"},
-		{"addfolder -p /x/y", "|/x/y", "~/Chosen -> /x/y\n0\n"},
-		{"addfolder --path=/x 'My Work'", "My Work|/x", "~/My Work -> /x\n0\n"},
-		// Absolute, but with its links.
-		{"addfolder -p cloud/new/ N", "N|HOME/cloud/new", "~/N -> HOME/cloud/new\n0\n"},
-		{"cd cloud; addfolder -p ../a N", "N|HOME/a", "~/N -> HOME/a\n0\n"},
-		{"HOME=/elsewhere; addfolder Work", "Work|", "HOME/Work -> /private/var/real/Work\n0\n"},
+		{"addfolder", "<>", "~/Chosen -> /private/var/real/Chosen\n0\n"},
+		{"addfolder Work", "<Work>", "~/Work -> /private/var/real/Work\n0\n"},
+		{"addfolder 'My Work'", "<My Work>", "~/My Work -> /private/var/real/My Work\n0\n"},
+		{"HOME=/elsewhere; addfolder Work", "<Work>", "HOME/Work -> /private/var/real/Work\n0\n"},
 		// The dialog does not open.
-		{"addfolder a/b", "", "addfolder: a/b: a name cannot have a / in it; -p says where to look\n1\n"},
+		{"addfolder a/b", "", "addfolder: a/b: a name cannot have a / in it\n1\n"},
 		{"addfolder ..", "", "addfolder: ..: not a name for a folder\n1\n"},
 		{"addfolder ''", "", "addfolder: : not a name for a folder\n1\n"},
 		{"addfolder $'a\\nb'", "", "addfolder: a\nb: a name cannot have control characters in it\n1\n"},
-		{"addfolder -p none/.. N", "", "addfolder: none/..: no such file or directory\n1\n"},
-		{"addfolder a b", "", "addfolder: usage: addfolder [-p path] [name] | addfolder -l | addfolder -r folder...\n2\n"},
+		{"addfolder a b", "", "addfolder: usage: addfolder [name] | addfolder -l | addfolder -r folder...\n2\n"},
 	} {
 		f.list, f.asked = nil, nil
 		got := output(sh, "(cd ~; "+tc.src+"; echo $?)")
@@ -196,7 +185,7 @@ func TestListFolders(t *testing.T) {
 	if got, want := output(sh, "addfolder -l; HOME=/x; addfolder --list | head -n 1"), "~/Work -> /w\n~/Old -> /o (cannot be reached)\n"+f.home+"/Work -> /w\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	for _, src := range []string{"addfolder -l x", "addfolder -l -r", "addfolder -l -p /", "addfolder -r", "addfolder -r -p / x"} {
+	for _, src := range []string{"addfolder -l x", "addfolder -l -r", "addfolder -r"} {
 		if got := output(sh, src); !strings.HasPrefix(got, "addfolder: usage:") || sh.Status() != 2 {
 			t.Errorf("%s: %q, status %d", src, got, sh.Status())
 		}
@@ -213,7 +202,6 @@ func TestListFolders(t *testing.T) {
 func TestCompleteFolder(t *testing.T) {
 	sh, f := withFolders(t, Folder{Name: "Work", Path: "/private/var/real/work"},
 		Folder{Name: "My Docs", Path: "/other/docs"}, Folder{Name: "More", Path: "/more"})
-	os.MkdirAll(f.home+"/Wide/in", 0o777)
 	os.WriteFile(f.home+"/Word", nil, 0o666)
 	for i := range f.list {
 		f.list[i].Link = "/home/" + f.list[i].Name
@@ -230,8 +218,6 @@ func TestCompleteFolder(t *testing.T) {
 		{"addfolder -r /var/", "real/work ", "/var/real/work"},
 		{"addfolder -r /private/", "var/real/work ", "/private/var/real/work"},
 		{"addfolder -r /home/W", "ork ", "/home/Work"},
-		{"addfolder -p W", "ide/", "Wide/"},
-		{"addfolder --path Wide/", "in/", "in/"},
 		{"addfolder -l; cat Wo", "rd ", "Word"},
 	} {
 		got := sh.Complete(tc.line)

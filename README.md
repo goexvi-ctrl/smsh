@@ -360,7 +360,7 @@ its side of it before the first shell:
 
 `folders` is a `shell.Folders`, which has three methods:
 
-* `Add(ctx, name, path)` shows the dialog, makes a symbolic link to the folder and
+* `Add(ctx, name)` shows the dialog, makes a symbolic link to the folder and
   remembers it.  It is called from the goroutine of the shell and waits for the user,
   but not after `ctx` is done.  If you have several windows, put into the context
   that you give to `SetContext` which one it is: `ctx` has the value too.  If the user
@@ -377,7 +377,10 @@ Swift: the dialog, the links and the bookmarks by which the app gets into the fo
 again the next time it starts.  Add this repository as a Swift package, or copy the
 file, which needs no other.  Your part is to connect it to the three methods.  Its
 `iCloudLink` is the path of a link to iCloud Drive; export it as `ICLOUD`, and
-`addfolder -p $ICLOUD/Projects` opens the dialog there.
+`$ICLOUD/Projects` is the folder Projects there, once the user has added it.
+
+The dialog opens where the user last was.  An app cannot choose the place: iOS
+ignores `directoryURL` for a folder that the app has no access to yet.
 
 ### Several shells
 
