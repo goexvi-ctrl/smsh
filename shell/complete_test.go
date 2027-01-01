@@ -35,6 +35,10 @@ func TestComplete(t *testing.T) {
 	sh := completing(t)
 	output(sh, "grumble() { :; }")
 	for _, tc := range []struct{ line, insert, names string }{
+		{"man ma", "n ", "man"},
+		{"man nothing", "", ""},
+		{"man ./notes.t", "xt ", "notes.txt"},
+
 		// Files.
 		{"cat no", "tes.", "notes.bak notes.txt"},
 		{"cat notes.", "", "notes.bak notes.txt"},

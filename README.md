@@ -77,6 +77,7 @@ Main entry points:
     shell.RegisterFolders(f)          the command addfolder, for iOS
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
+    shell.RegisterManual(pages)       where man finds more manual pages
     netcmd.Register()                 the commands cookies, curl, ftp, telnet, wget
     netcmd.RegisterTelnet(dial)       telnet, with connections of your own
 
@@ -370,6 +371,29 @@ like any other builtin and can be redirected and piped:
   pipe as `SIGPIPE` would.
 * It does not run in the thread of the user interface.
 
+### Manual pages
+
+`man name` shows the file `name.md` as text, to the width of your [`Terminal`](#paging)
+or of 80 columns.  The pages of smsh itself are in the package, so `man man` works without
+any setup.  Before the first shell, say where yours are:
+
+    shell.RegisterManual(os.DirFS("/usr/local/share/myapp/man"))
+
+Give it an absolute path, as a relative one follows the directory of the process.  Any
+other `fs.FS` will do too, such as an `embed.FS`; `man` looks only in its top directory, so
+use `fs.Sub` for one below.  You can call it several times.  If a page is in more than one
+place, `man` shows that of the last call, and so you can replace a page of smsh.  A
+directory that does not exist is not reported.
+
+The pages are in a small part of Markdown, which [the page of
+`man`](shell/man/man.md#writing-a-page) describes.  `man` shows them a screen at a time if it
+writes to your `Terminal` and there is a command `more`, and otherwise prints them at once.
+`shell.UnregisterBuiltin("man")` takes the command away.
+
+The first line of a page is the name of the command and what it does, such as
+`# greet - say hello`.  Use the description that you give to `RegisterBuiltin`, as that is
+what `help` shows: it does not read the pages.
+
 ### Folders that the user chooses
 
 On iOS an app can open only its own files and the folders that the user has chosen
@@ -551,6 +575,8 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
+    shell/manpage.go       turns a manual page into text
+    shell/man/             the manual pages
     shell/netcmd/          cookies, curl, ftp, telnet and wget, which a host
                            registers
     swift/                 the app's side of addfolder, pbcopy, pbpaste and open,

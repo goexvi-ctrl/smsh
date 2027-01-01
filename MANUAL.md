@@ -732,7 +732,7 @@ the file names.
 | `exit [n]` | end the shell with status `n` |
 | `export [name[=value]]` | [pass a variable on](#variables); alone or with `-p`, list those passed on |
 | `getopts letters name` | [read the script's options](#reading-options) |
-| `help` | list the commands |
+| `help` | list the commands, with a line about each |
 | `local`, `typeset` | [declare the variables of a function](#functions) |
 | `printf format ...` | print by a format, with `%s %d %i %u %o %x %X %c %e %f %g %b %%`, widths and precisions |
 | `pwd [-P]` | print the current directory; `-P` [without symbolic links](#cd) |
@@ -816,6 +816,7 @@ write `a|b` and `(ab)+` without backslashes.
 | `date [-u] [+format]` | the date and time; `-u` in UTC. The format has `%Y %y %m %d %e %H %M %S %a %A %b %B %T %D %F %Z %j %s %N %n %t %%` |
 | `env [name=value ...] [command]` | run a builtin or a script with these variables, or list the exported ones |
 | `ftp [-ainvV] [-P port] [[user@]host [port]]`, `ftp [-o file] ftp://host/file` | [get files from an FTP server, and send some](#ftp) |
+| `man [-w columns] name ...` | [show the manual page of a command](#man) |
 | `open file ...`, `open link ...` | on an iPad or iPhone, [show files, or open links](#open) |
 | `pbcopy`, `pbpaste` | on an iPad or iPhone, [copy to the clipboard, and paste from it](#pbcopy-and-pbpaste) |
 | `seq [first [step]] last` | print the whole numbers from `first` (1) to `last` |
@@ -1268,6 +1269,16 @@ greeting
 src/lib/greeting
 src/note
 ```
+
+### man
+
+`man name` shows the manual page of the command `name`, as plain text to the width of the
+screen, and a screen at a time like [`more`](#more). `-w 60` makes the lines at most 60
+columns long; if the width of the screen is not known, that is 80.
+
+`man` is the only command of smsh that has a page: [`man man`](shell/man/man.md) says how
+pages are found and how to write one. An app can add pages of its own. For a name without
+a page, `man` fails with status 1.
 
 ### more
 

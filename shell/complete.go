@@ -91,6 +91,10 @@ func (s *Shell) complete(src string, depth int) Completion {
 		if !at.arguments && !strings.Contains(w.text, "/") {
 			return s.commandNames(w.text).completion(w.text, w.quote)
 		}
+	case "man":
+		if !strings.Contains(w.text, "/") {
+			return manNames(w.text).completion(w.text, w.quote)
+		}
 	case "type", "help":
 		return s.commandNames(w.text).completion(w.text, w.quote)
 	case "export", "local", "read", "readonly", "typeset", "unset":
