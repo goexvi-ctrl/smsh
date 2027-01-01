@@ -82,3 +82,34 @@ func TestTerminal(t *testing.T) {
 	scr.waitFor(t, "\n")
 	<-done
 }
+
+// A command that has ended can have left a Read behind. What is typed then is for the
+// next one, such as that of the prompt.
+func TestTerminalLaterRead(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	term := newTerminal(r)
+	left := make(chan error, 1)
+	go func() {
+		_, err := term.Read(make([]byte, 10))
+		left <- err
+	}()
+	for waits := false; !waits; time.Sleep(time.Millisecond) {
+		term.mu.Lock()
+		waits = term.latest != nil
+		term.mu.Unlock()
+	}
+	got := make(chan string, 1)
+	go func() {
+		b := make([]byte, 10)
+		n, _ := term.Read(b)
+		got <- string(b[:n])
+	}()
+	if err := <-left; err != errReleased {
+		t.Errorf("the Read left behind returns %v", err)
+	}
+	io.WriteString(w, "line\n")
+	if s := <-got; s != "line\n" {
+		t.Errorf("the next one gets %q", s)
+	}
+}

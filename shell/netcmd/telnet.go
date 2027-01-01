@@ -1,4 +1,4 @@
-package shell
+package netcmd
 
 import (
 	"bytes"
@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
+
+	"github.com/goexvi-ctrl/smsh/shell"
 )
 
 // A DialFunc connects to an address, such as "router:23" or "[::1]:23", for a
@@ -20,26 +20,29 @@ import (
 // host gave to SetContext. The command closes the connection when all that came
 // from it has been written.
 //
-// If the connection has the method CloseWrite, as a net.TCPConn does, telnet calls
-// it at the end of its input.
+// At the end of its input telnet calls the method CloseWrite, which a *net.TCPConn has,
+// so that the rest of the answer can still come. A type that has the *net.TCPConn in it
+// has the method too, but not one that has it as a net.Conn. Without it telnet closes the
+// connection once nothing has come for a second.
 type DialFunc func(ctx context.Context, address string) (net.Conn, error)
 
 // RegisterTelnet adds the command telnet, which makes its connections with dial, or
-// by itself if that is nil. Without it there is no such command, and the shell uses
-// no network. Like RegisterBuiltin it is for all shells, and to be called before
+// by itself if that is nil. Register adds it too, with nil; a host that wants both calls
+// this after it. Like shell.RegisterBuiltin it is for all shells, and to be called before
 // starting any.
 func RegisterTelnet(dial DialFunc) {
 	if dial == nil {
-		dial = dialTCP
+		dial = func(ctx context.Context, address string) (net.Conn, error) {
+			return (&network{connect: telnetPatience}).dial(ctx, "tcp", address)
+		}
 	}
-	reg("telnet", "connect to a port of another computer", func(s *Shell, sio *IO, args []string) int {
-		return s.telnet(sio, args, dial)
-	})
+	shell.RegisterBuiltin("telnet", "connect to a port of another computer", builtin("telnet",
+		func(c *command, args []string) int { return c.telnet(args, dial) }))
 }
 
 const (
 	telnetPort = "23"
-	// telnetPatience is how long each address of a host has to answer.
+	// telnetPatience is how long a host has to answer, with all its addresses.
 	telnetPatience = 15 * time.Second
 	// telnetSilence is how long nothing has to come after the end of a file or a
 	// pipe before the other end is told of it. Some web servers drop a request
@@ -56,10 +59,6 @@ const telnetCommands = `quit        end the connection
 send brk    send a break; also ayt (are you there), ip (interrupt), escape (^])
 Return      back to the connection
 `
-
-func dialTCP(ctx context.Context, address string) (net.Conn, error) {
-	return (&net.Dialer{Timeout: telnetPatience}).DialContext(ctx, "tcp", address)
-}
 
 // telnetAddress returns the host and the port of a command line.
 func telnetAddress(args []string) (host, port string, err error) {
@@ -78,93 +77,97 @@ func telnetAddress(args []string) (host, port string, err error) {
 	return host, port, nil
 }
 
-func (s *Shell) telnet(sio *IO, args []string, dial DialFunc) int {
-	args, ok := parseFlags("telnet", &struct{}{}, args, sio)
+// telnet connects to a port and passes on what is typed and what comes back.
+func (cmd *command) telnet(args []string, dial DialFunc) int {
+	args, ok := cmd.parse(&struct{}{}, "host [port]", args)
 	if !ok {
-		return 2
+		return statusUsage
 	}
 	host, port, err := telnetAddress(args)
 	if err != nil {
-		errf(sio, "telnet", "%v", err)
-		return 2
+		cmd.errorf("%v", err)
+		return statusUsage
 	}
 	// Done when this command is, and with it everything that it started.
-	ctx, cancel := context.WithCancel(s.ctx)
+	ctx, cancel := context.WithCancel(cmd.ctx)
 	defer cancel()
-	c := &telnetCall{ctx: ctx, in: sio.in, out: &textOut{sio: sio, cmd: "telnet"}, screen: io.Discard,
+	c := &telnetCall{ctx: ctx, in: cmd.in, out: &output{c: cmd, name: "-"}, screen: io.Discard,
 		typed: newMailbox[telnetInput](), toSend: newMailbox[telnetParcel](), last: '\n'}
-	if term, ok := s.term.(ModeTerminal); ok && term.Is(sio.In()) {
+	if term, ok := cmd.sh.Terminal().(shell.ModeTerminal); ok && term.Is(cmd.in) {
 		c.term = term
-		for _, w := range []io.Writer{sio.out, sio.err} {
-			if term.Is(rawWriter(w)) {
-				c.screen = w
+		for _, w := range []io.Writer{cmd.out, cmd.err} {
+			if term.Is(w) {
+				c.screen = whileRunning{cmd.ctx, w}
 			}
 		}
-		c.shown = term.Is(sio.Out())
-		c.stream.terminal, _ = s.getVar("TERM")
+		c.shown = term.Is(cmd.out)
+		c.stream.terminal, _ = cmd.sh.Var("TERM")
 		rows, cols := term.Size()
 		c.stream.resize(cols, rows)
 	}
 	// What is not from the other end is for a user, and not for a pipe.
 	say := func(format string, args ...any) {
 		if c.term != nil {
-			fmt.Fprintf(sio.err, format+"\n", args...)
+			fmt.Fprintf(cmd.err, format+"\n", args...)
 		}
 	}
-	say("Trying %s...", host)
+	say("Trying %s...", printable(host))
 	c.conn, err = dial(ctx, net.JoinHostPort(host, port))
 	if err != nil {
-		if s.ctx.Err() != nil {
-			return statusInterrupted
-		}
-		return errf(sio, "telnet", "%s: %s", host, netErr(err))
+		return cmd.lost(err)
 	}
 	// For a read and a write that wait.
 	stop := context.AfterFunc(ctx, func() { c.conn.SetDeadline(time.Now()) })
 	defer stop()
-	say("Connected to %s.\nEscape character is '^]'.", host)
+	say("Connected to %s.\nEscape character is '^]'.", printable(host))
 	if c.term != nil {
 		defer c.term.Resized(func() { c.typed.put(telnetInput{resized: true}) })()
 	}
 
 	end, err := c.run(port == telnetPort)
 	c.conn.Close()
-	if c.mode == Raw && c.last != '\n' {
+	if c.mode == shell.Raw && c.last != '\n' {
 		io.WriteString(c.screen, "\r\n")
 	}
 	c.deafen()
 	switch {
-	case s.ctx.Err() != nil:
+	case cmd.ctx.Err() != nil:
 		return statusInterrupted
 	case end == telnetClosed:
 		say("Connection closed by foreign host.")
 	case end == telnetQuit:
 		say("Connection closed.")
 	case end == telnetFailed:
-		return errf(sio, "telnet", "%s: %s", host, netErr(err))
+		return cmd.lost(err)
 	}
-	return c.out.finish(0)
+	if err := c.out.err; err != nil {
+		if !errors.Is(err, io.ErrClosedPipe) { // as with "telnet host | head"
+			cmd.errorf("write error: %s", reason(err))
+		}
+		return 1
+	}
+	return 0
 }
 
-// netErr is pathErr for the errors of package net.
-func netErr(err error) string {
-	var dns *net.DNSError
-	var number syscall.Errno
-	var timeout net.Error
-	switch {
-	case errors.As(err, &dns) && dns.IsNotFound:
-		return "no such host"
-	case errors.As(err, &number):
-		if number == syscall.EHOSTUNREACH && runtime.GOOS == "ios" {
-			// Also what iOS says when the user does not let the app.
-			return "no route to host. If it is on your own network, see that access is " +
-				"allowed in Settings > Privacy & Security > Local Network."
-		}
-		return number.Error()
-	case errors.As(err, &timeout) && timeout.Timeout():
-		return "no answer"
+// lost reports that there is no connection, or no longer.
+func (cmd *command) lost(err error) int {
+	_, text := explain(err)
+	cmd.errorf("%s", text)
+	return 1
+}
+
+// whileRunning writes until ctx is done. What a command still has to say after an
+// interrupt would get into the next prompt.
+type whileRunning struct {
+	ctx context.Context
+	w   io.Writer
+}
+
+func (w whileRunning) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
 	}
-	return err.Error()
+	return w.w.Write(p)
 }
 
 // telnetEnd is how it ended, if it was not interrupted.
@@ -176,6 +179,9 @@ const (
 	telnetFailed                   // the connection was lost
 	telnetStopped                  // nobody takes the output any more
 )
+
+// A halfCloser is a connection of which one end can stop sending.
+type halfCloser interface{ CloseWrite() error }
 
 // A telnetInput is one thing for the loop of telnetCall.run to do.
 type telnetInput struct {
@@ -200,9 +206,9 @@ type telnetCall struct {
 	ctx    context.Context
 	conn   net.Conn
 	stream telnetStream
-	in     io.Reader    // if it is not the terminal
-	term   ModeTerminal // if it is
-	out    *textOut
+	in     io.Reader          // if it is not the terminal
+	term   shell.ModeTerminal // if it is
+	out    *output
 	shown  bool // out is the screen
 	last   byte // of what was written there
 	screen io.Writer
@@ -213,7 +219,7 @@ type telnetCall struct {
 	owed    atomic.Int64
 	silence *time.Timer // since the input ended, or nil
 
-	mode    Mode
+	mode    shell.Mode
 	release func() // of the keyboard, or nil if it is not ours now
 	unheard chan struct{}
 }
@@ -260,6 +266,9 @@ func (c *telnetCall) run(begin bool) (telnetEnd, error) {
 			return telnetStopped, nil
 		case <-silent:
 			c.silence = nil
+			if _, ok := c.conn.(halfCloser); !ok {
+				return telnetQuit, nil // there is no other way to tell the other end
+			}
 			c.toSend.put(telnetParcel{last: true})
 		case p, ok := <-received:
 			if !ok {
@@ -311,9 +320,11 @@ func (c *telnetCall) input(e telnetInput) (quit bool, err error) {
 	case e.resized:
 		rows, cols := c.term.Size()
 		c.answer(c.stream.resize(cols, rows))
-	case e.eof && c.term != nil: // ^D
-		c.toSend.put(telnetParcel{last: true})
 	case e.eof:
+		if _, ok := c.conn.(halfCloser); ok && c.term != nil { // ^D
+			c.toSend.put(telnetParcel{last: true})
+			break
+		}
 		c.silence = time.NewTimer(telnetSilence)
 	case e.keys:
 		p, rest, escaped := bytes.Cut(e.p, []byte{telnetEscape})
@@ -359,7 +370,7 @@ func (c *telnetCall) send() {
 			if e.owed {
 				c.owed.Add(-int64(len(e.p)))
 			}
-			if half, ok := c.conn.(interface{ CloseWrite() error }); ok && e.last {
+			if half, ok := c.conn.(halfCloser); ok && e.last {
 				half.CloseWrite()
 			}
 			if e.sent != nil {
@@ -392,11 +403,11 @@ func (c *telnetCall) feed() {
 
 // follow takes what is typed in the mode that the options now ask for.
 func (c *telnetCall) follow() error {
-	mode := Lines
+	mode := shell.Lines
 	if c.stream.byCharacter() {
-		mode = Raw
+		mode = shell.Raw
 	} else if c.stream.echoes() {
-		mode = Hidden
+		mode = shell.Hidden
 	}
 	if c.release != nil && mode == c.mode {
 		return nil
@@ -414,7 +425,7 @@ func (c *telnetCall) follow() error {
 		for {
 			n, err := in.Read(b)
 			if n > 0 {
-				c.typed.put(telnetInput{p: bytes.Clone(b[:n]), keys: mode == Raw})
+				c.typed.put(telnetInput{p: bytes.Clone(b[:n]), keys: mode == shell.Raw})
 			}
 			if err == io.EOF {
 				c.typed.put(telnetInput{eof: true})
@@ -432,14 +443,14 @@ func (c *telnetCall) deafen() {
 	if c.release != nil {
 		c.release()
 		<-c.unheard
-		c.release, c.mode = nil, Lines
+		c.release, c.mode = nil, shell.Lines
 	}
 }
 
 // ask is the prompt that ^] gives. Nothing is read from the other end meanwhile.
 // ahead are keys that were typed after the ^].
 func (c *telnetCall) ask(ahead []byte) (quit bool, err error) {
-	if c.mode == Raw {
+	if c.mode == shell.Raw {
 		io.WriteString(c.screen, "\r")
 	}
 	io.WriteString(c.screen, "\n")
@@ -498,7 +509,7 @@ func (c *telnetCall) line(ahead *[]byte) (string, error) {
 		io.WriteString(c.screen, "\n")
 		return string(line), nil
 	}
-	in, release, err := c.term.Input(Lines)
+	in, release, err := c.term.Input(shell.Lines)
 	if err != nil {
 		return "", err
 	}

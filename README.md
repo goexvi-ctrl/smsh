@@ -74,11 +74,11 @@ Main entry points:
     sh.SetContext / Context           what ends the shell and all it runs
     sh.Interrupt()                    stop the running command, as ^C does
     sh.SetTerminal(t)                 a screen and a keyboard, for more and ls
-    shell.RegisterTelnet(dial)        the command telnet
     shell.RegisterFolders(f)          the command addfolder, for iOS
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
-    netcmd.Register()                 the commands curl, wget and ftp
+    netcmd.Register()                 the commands curl, ftp, telnet and wget
+    netcmd.RegisterTelnet(dial)       telnet, with connections of your own
 
 The rest of this section is for an app, such as an editor or a terminal, that
 gives its users a shell.
@@ -145,7 +145,10 @@ close the window.  If you have a stream of input and not lines, use `REPL`.
   driver would make of it elsewhere.  Nor is there an echo of what the user types.
 * If the input is nil, a command that reads it, such as `cat` or `read`, finds it
   at its end.  For an input that the user types, write a `Read` that waits for a
-  line, and for `sh.Context().Done()`, as `keyReader` does below.
+  line, and for `sh.Context().Done()`, as `keyReader` does below.  A command can end
+  while it still waits there, such as `telnet` without a `ModeTerminal` when the other end
+  hangs up.  What is typed after that is for the next `Read`, so let that end the one
+  before it.
 
 ### Goroutines and stopping
 
@@ -195,19 +198,6 @@ A terminal emulator does.  For a view that can only add text at its end, leave
 out `SetTerminal`.  Scripts can still use `more` then, but it does no more than
 `cat`.  If you would rather not offer it, call
 `shell.UnregisterBuiltin("more")` before the first shell.
-
-### telnet
-
-The shell uses no network unless you call `shell.RegisterTelnet(nil)` before the
-first one.  That adds [`telnet`](MANUAL.md#telnet).  Give it a function in place of
-`nil` to make the connections yourself: it gets the context of the shell, and the
-`Close` of the connection that it returns tells you when the command is done with
-it.
-
-At a terminal `telnet` needs a `shell.ModeTerminal`, which is a `Terminal` with two
-more methods.  `Input(mode)` is `Keys` for lines that are shown, lines that are
-not, or raw keys, and `Resized(f)` reports a new size.  With any other `Terminal`, or
-none, `telnet` treats its input as a pipe.
 
 ### Files in iCloud
 
@@ -440,23 +430,45 @@ same Swift package, the module `AddedFolders`.
 ### The network
 
 The package `shell` does not use the network, nor does it link Go's packages for it.
-`curl`, `wget` and `ftp` are in a package of their own, and exist only if you ask for
-them before the first shell:
+`curl`, `ftp`, `telnet` and `wget` are in a package of their own, and exist only if you
+ask for them before the first shell:
 
     import "github.com/goexvi-ctrl/smsh/shell/netcmd"
 
     netcmd.Register()
 
-The `smsh` command does that. Before you do it in an app, consider:
+`netcmd.RegisterTelnet(nil)` adds only `telnet`, and `shell.UnregisterBuiltin` takes away
+any that you do not want.  The four make a program about 6 MB larger, mostly by TLS and
+HTTP, and `telnet` alone 2.5 MB.
 
-* It makes the program about 6 MB larger, mostly by TLS and HTTP.
-* `shell.UnregisterBuiltin` takes away those of the three that you do not want.
-* On iOS the user has to allow an app to reach other devices at home.  The app needs
-  `NSLocalNetworkUsageDescription` in its `Info.plist` for that.  App Transport Security
-  does not apply, as the connections are Go's own, so plain `http` works.
-* Passwords are asked for with the `Keys` of the shell's `Terminal`.  Without one `curl -u
-  name` fails, and `ftp` reads the password as a line of its input.  The progress is shown
-  only if the error output is the `Terminal`, which has to know `\r` and `\x1b[K`.
+On iOS the user has to allow an app to reach other devices at home.  The app needs
+`NSLocalNetworkUsageDescription` in its `Info.plist` for that.  App Transport Security
+does not apply, as the connections are Go's own, so plain `http` works.
+
+Give `RegisterTelnet` a function in place of `nil`, after `Register` if you call both, to
+make its connections yourself.  It gets the context of the shell, and the `Close` of the
+connection that it returns tells you when the command is done with it.  Put the
+`*net.TCPConn` into your type, and not a `net.Conn`, which would hide its `CloseWrite`:
+
+    type watched struct {
+        *net.TCPConn
+        closed func()
+    }
+
+    func (w watched) Close() error { w.closed(); return w.TCPConn.Close() }
+
+With `CloseWrite`, `telnet` can end its input and still get the rest of the answer.
+
+What the commands need of your [`Terminal`](#paging):
+
+* `curl -u name` and `ftp` ask for a password with its `Keys`.  Without one `curl -u name`
+  fails, and `ftp` reads the password as a line of its input.
+* The progress is shown only if the error output is the `Terminal`.
+* `telnet` needs a `shell.ModeTerminal`, which is a `Terminal` with two more methods.
+  `Input(mode)` is `Keys` for lines that are shown, lines that are not, or raw keys with
+  `^C` among them, and `Resized(f)` reports a new size.  The comments in
+  [shell/api.go](shell/api.go) say what each mode has to do.  With any other `Terminal`,
+  or none, `telnet` treats its input as a pipe.
 
 Proxies, and the `HOME` in which `.netrc` is, are those of the shell's variables.
 
@@ -493,8 +505,6 @@ A process can have any number of shells, each in a goroutine of its own and with
   `PrivacyInfo.xcprivacy`.
 * It neither starts programs nor loads code or uses the network, except for what
   your own commands do, and [`netcmd`](#the-network) if you register it.
-  your own commands do, and `telnet` if you add it.  For addresses on the local
-  network iOS asks the user, with the text of `NSLocalNetworkUsageDescription`.
 
 ### Updating
 
@@ -541,6 +551,6 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/exec.go          AST interpreter, pipelines, redirections
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
-    shell/netcmd/          curl, wget and ftp, which a host registers
+    shell/netcmd/          curl, ftp, telnet and wget, which a host registers
     swift/                 the app's side of addfolder, pbcopy, pbpaste and open,
                            for iOS (Package.swift)

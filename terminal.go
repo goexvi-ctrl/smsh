@@ -24,6 +24,7 @@ type terminal struct {
 
 	mu      sync.Mutex
 	stop    chan struct{} // closed at an interrupt
+	latest  chan struct{} // closed when there is a later Read, or nil
 	reading sync.Mutex    // held by Read, for the fields below
 	asked   bool
 	rest    input
@@ -65,15 +66,24 @@ type held struct {
 
 func (h held) Read(p []byte) (int, error) { return h.t.read(p, h.gone) }
 
-// read is Read, given up when gone is closed.
+// read is Read, given up when gone is closed, or when there is a later one: a command can
+// end while a goroutine of it still reads, as telnet does when the other end hangs up, and
+// that must not get the line that is typed next.
 func (t *terminal) read(p []byte, gone chan struct{}) (int, error) {
+	later := make(chan struct{})
 	t.mu.Lock()
 	stop := t.stop
+	if t.latest != nil {
+		close(t.latest)
+	}
+	t.latest = later
 	t.mu.Unlock()
 	t.reading.Lock()
 	defer t.reading.Unlock()
 	select {
 	case <-gone:
+		return 0, errReleased
+	case <-later:
 		return 0, errReleased
 	default:
 	}
@@ -88,6 +98,8 @@ func (t *terminal) read(p []byte, gone chan struct{}) (int, error) {
 		case <-stop:
 			return 0, shell.ErrInterrupted
 		case <-gone:
+			return 0, errReleased
+		case <-later:
 			return 0, errReleased
 		}
 	}

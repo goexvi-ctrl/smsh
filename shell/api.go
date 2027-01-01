@@ -164,8 +164,8 @@ const (
 	Raw
 )
 
-// A ModeTerminal is a Terminal for commands such as telnet, for which another
-// computer may do what the terminal does for others.
+// A ModeTerminal is a Terminal for commands such as telnet, in the package netcmd, for
+// which another computer may do what the terminal does for others.
 type ModeTerminal interface {
 	Terminal
 

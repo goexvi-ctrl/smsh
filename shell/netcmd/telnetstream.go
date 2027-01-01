@@ -1,4 +1,4 @@
-package shell
+package netcmd
 
 import (
 	"bytes"
@@ -49,6 +49,7 @@ type telnetStream struct {
 
 	state byte // 0, or the telIAC, telWILL ... telDONT, telSB seen last
 	cr    bool // the last byte was a CR
+	wasCR bool // and of the lines sent
 	sub   []byte
 	subFF bool // an IAC in a subnegotiation
 }
@@ -208,9 +209,18 @@ func double(p []byte) []byte {
 	return bytes.ReplaceAll(p, []byte{telIAC}, []byte{telIAC, telIAC})
 }
 
-// lines returns how to send lines of text, which end with CR LF on the way.
+// lines returns how to send lines of text, which end with CR LF on the way. Those that
+// do so here already stay as they are, as in "printf 'HEAD / HTTP/1.0\r\n\r\n'".
 func (t *telnetStream) lines(p []byte) []byte {
-	return t.encode(bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n")))
+	out := make([]byte, 0, len(p)+16)
+	for _, b := range p {
+		if b == '\n' && !t.wasCR {
+			out = append(out, '\r')
+		}
+		out = append(out, b)
+		t.wasCR = b == '\r'
+	}
+	return t.encode(out)
 }
 
 // keys returns how to send keys as they are pressed. Return is a CR by itself.

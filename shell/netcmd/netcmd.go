@@ -1,4 +1,4 @@
-// Package netcmd has the commands that use the network: curl, wget and ftp.
+// Package netcmd has the commands that use the network: curl, ftp, telnet and wget.
 //
 // They are not part of the shell package, which has no code for the network at
 // all, so that a host gets them only if it asks for them, by calling Register
@@ -29,13 +29,14 @@ import (
 	"github.com/goexvi-ctrl/smsh/shell"
 )
 
-// Register adds curl, wget and ftp to the builtin commands. Like
+// Register adds curl, ftp, telnet and wget to the builtin commands. Like
 // shell.RegisterBuiltin it is for all shells, and to be called before starting
 // any. A host that does not want one of them takes it away again with
 // shell.UnregisterBuiltin.
 func Register() {
 	shell.RegisterBuiltin("curl", "transfer what a URL names", builtin("curl", runCurl))
 	shell.RegisterBuiltin("ftp", "transfer files to and from an FTP server", builtin("ftp", runFTP))
+	RegisterTelnet(nil)
 	shell.RegisterBuiltin("wget", "download files", builtin("wget", runWget))
 }
 

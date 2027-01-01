@@ -1,4 +1,4 @@
-package shell
+package netcmd
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/goexvi-ctrl/smsh/shell"
 )
 
 func TestTelnetStream(t *testing.T) {
@@ -62,6 +64,13 @@ func TestTelnetStream(t *testing.T) {
 		t.Errorf("%q, %q\n%q, %q", data, reply, d, r)
 	}
 
+	// Lines that end with CR LF already, also if the two come apart.
+	s = &telnetStream{}
+	got := append(s.lines(x("a\r\n\nb\r")), s.lines(x("\n\n"))...)
+	if string(got) != "a\r\n\r\nb\r\n\r\n" {
+		t.Errorf("%q", got)
+	}
+
 	// What is sent: as it is until it is telnet.
 	s = &telnetStream{}
 	if got := s.lines(x("a\xff\n")); string(got) != "a\xff\r\n" {
@@ -84,7 +93,7 @@ func TestTelnetStream(t *testing.T) {
 	if got := s.begin(); string(got) != "\xff\xfd\x03\xff\xfb\x18\xff\xfb\x1f" {
 		t.Errorf("%q", got)
 	}
-	_, got := s.receive(x("\xff\xfb\x03\xff\xfe\x18\xff\xfd\x1f"))
+	_, got = s.receive(x("\xff\xfb\x03\xff\xfe\x18\xff\xfd\x1f"))
 	if string(got) != "\xff\xfa\x1f\x00\x50\x00\x18\xff\xf0" || !s.them[optSGA] || s.us[optTTYPE] {
 		t.Errorf("%q", got)
 	}
@@ -153,12 +162,12 @@ func (p *peer) ends() {
 // A modeTerm is a ModeTerminal, and the streams of its shell.
 type modeTerm struct {
 	t       *testing.T
-	sh      *Shell
+	sh      *shell.Shell
 	mu      sync.Mutex
 	changed *sync.Cond
 	screen  strings.Builder
 	in      []byte
-	mode    Mode
+	mode    shell.Mode
 	stops   int
 	cols    int
 	resized func()
@@ -166,9 +175,7 @@ type modeTerm struct {
 }
 
 func newModeTerm(t *testing.T) *modeTerm {
-	RegisterTelnet(nil)
-	t.Cleanup(func() { UnregisterBuiltin("telnet") })
-	m := &modeTerm{t: t, sh: New(), cols: 80, status: make(chan int, 1)}
+	m := &modeTerm{t: t, sh: shell.New(), cols: 80, status: make(chan int, 1)}
 	m.changed = sync.NewCond(&m.mu)
 	m.sh.SetTerminal(m)
 	m.sh.SetVar("TERM", "xterm")
@@ -183,7 +190,7 @@ func (m *modeTerm) Read([]byte) (int, error)         { m.t.Error("read without I
 func (m *modeTerm) Write(p []byte) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.mode != Raw {
+	if m.mode != shell.Raw {
 		p = bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))
 	}
 	return m.screen.Write(p)
@@ -191,12 +198,12 @@ func (m *modeTerm) Write(p []byte) (int, error) {
 
 type modeInput struct {
 	m     *modeTerm
-	mode  Mode
+	mode  shell.Mode
 	stops int
 	gone  bool
 }
 
-func (m *modeTerm) Input(mode Mode) (io.Reader, func(), error) {
+func (m *modeTerm) Input(mode shell.Mode) (io.Reader, func(), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.mode = mode
@@ -204,7 +211,7 @@ func (m *modeTerm) Input(mode Mode) (io.Reader, func(), error) {
 	return in, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		in.gone, m.mode = true, Lines
+		in.gone, m.mode = true, shell.Lines
 		m.changed.Broadcast()
 	}, nil
 }
@@ -214,18 +221,18 @@ func (in *modeInput) Read(p []byte) (int, error) {
 	defer in.m.mu.Unlock()
 	for {
 		n := len(in.m.in)
-		if in.mode != Raw {
+		if in.mode != shell.Raw {
 			n = bytes.IndexAny(in.m.in, "\n\x1d\x04") + 1
 		}
 		switch {
 		case in.gone:
 			return 0, errors.New("released")
 		case in.m.stops != in.stops:
-			return 0, ErrInterrupted
+			return 0, shell.ErrInterrupted
 		case n > 0:
 			n = copy(p, in.m.in[:n])
 			in.m.in = in.m.in[n:]
-			if in.mode != Raw && p[n-1] == 4 {
+			if in.mode != shell.Raw && p[n-1] == 4 {
 				return 0, io.EOF
 			}
 			return n, nil
@@ -245,10 +252,10 @@ func (m *modeTerm) Resized(f func()) func() {
 func (m *modeTerm) types(keys string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.mode != Raw {
+	if m.mode != shell.Raw {
 		keys = strings.ReplaceAll(keys, "\r", "\n")
 	}
-	if m.mode == Lines {
+	if m.mode == shell.Lines {
 		m.screen.WriteString(strings.NewReplacer("\n", "\r\n", "\x1d", "^]").Replace(keys))
 	}
 	m.in = append(m.in, keys...)
@@ -277,13 +284,13 @@ func (m *modeTerm) shows(text string) {
 	})
 }
 
-func (m *modeTerm) isIn(mode Mode) {
+func (m *modeTerm) isIn(mode shell.Mode) {
 	m.t.Helper()
 	m.until("mode", func() bool { return m.mode == mode })
 }
 
 func (m *modeTerm) run(src string) {
-	go func() { m.status <- m.sh.Run(src, NewIO(m, m, m)) }()
+	go func() { m.status <- m.sh.Run(src, shell.NewIO(m, m, m)) }()
 }
 
 func (m *modeTerm) ends(status int) {
@@ -296,7 +303,7 @@ func (m *modeTerm) ends(status int) {
 	case <-time.After(3 * time.Second):
 		m.t.Fatalf("it does not end; the screen: %q", m.screen.String())
 	}
-	if m.mode != Lines || m.resized != nil {
+	if m.mode != shell.Lines || m.resized != nil {
 		m.t.Error("it still has the terminal")
 	}
 }
@@ -355,7 +362,7 @@ func TestTelnetServer(t *testing.T) {
 	p.gets("\xff\xfb\x18\xff\xfb\x1f\xff\xfa\x1f\x00\x50\x00\x18\xff\xf0\xff\xfd\x01\xff\xfd\x03")
 	p.says("\xff\xfa\x18\x01\xff\xf0")
 	p.gets("\xff\xfa\x18\x00XTERM\xff\xf0")
-	m.isIn(Raw)
+	m.isIn(shell.Raw)
 	m.types("j\x03\x1b[A\r")
 	p.gets("j\x03\x1b[A\r\x00")
 	p.says("jo\r\n  raw")
@@ -371,7 +378,7 @@ func TestTelnetServer(t *testing.T) {
 	m.types("k\x1dsend brk\rz")
 	p.gets("k\xff\xf3z")
 	m.shows("raw\ntelnet> send brk\n")
-	m.isIn(Raw)
+	m.isIn(shell.Raw)
 	m.types("\x1dqu")
 	m.shows("telnet> qu")
 	m.types("it\r")
@@ -384,13 +391,13 @@ func TestTelnetServer(t *testing.T) {
 	p = next()
 	p.says("\xff\xfb\x03")
 	p.gets("\xff\xfd\x03")
-	m.isIn(Raw)
+	m.isIn(shell.Raw)
 	m.types("ab\x7f\x01\r")
 	p.gets("ab\x7f\x01\r\x00")
 	m.shows("ab\b \b^A\n")
 	p.conn.(*net.TCPConn).SetLinger(0)
 	p.conn.Close()
-	m.shows("\ntelnet: 127.0.0.1: connection reset by peer\n")
+	m.shows("\ntelnet: The connection was lost: connection reset by peer\n")
 	m.ends(1)
 }
 
@@ -402,12 +409,12 @@ func TestTelnetPassword(t *testing.T) {
 	p := next()
 	p.says("Password: \xff\xfb\x01")
 	p.gets("\xff\xfd\x01")
-	m.isIn(Hidden)
+	m.isIn(shell.Hidden)
 	m.types("sesame\r")
 	p.gets("sesame\r\n")
 	p.says("\xff\xfc\x01\r\nWelcome\r\n")
 	p.gets("\xff\xfe\x01")
-	m.isIn(Lines)
+	m.isIn(shell.Lines)
 	m.types("look\r")
 	p.gets("look\r\n")
 	m.shows("Password: \r\nWelcome\r\nlook\n")
@@ -416,13 +423,11 @@ func TestTelnetPassword(t *testing.T) {
 }
 
 func TestTelnetPipe(t *testing.T) {
-	RegisterTelnet(nil)
-	defer UnregisterBuiltin("telnet")
 	port, next := listen(t)
 	run := func(src string) (out, errs string) {
 		t.Helper()
 		var o, e strings.Builder
-		New().Run(strings.ReplaceAll(src, "HOST", "127.0.0.1 "+port), NewIO(nil, &o, &e))
+		shell.New().Run(strings.ReplaceAll(src, "HOST", "127.0.0.1 "+port), shell.NewIO(nil, &o, &e))
 		return o.String(), e.String()
 	}
 	done := make(chan bool)
@@ -466,18 +471,16 @@ func TestTelnetPipe(t *testing.T) {
 }
 
 func TestTelnetProblems(t *testing.T) {
-	RegisterTelnet(nil)
-	defer UnregisterBuiltin("telnet")
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	_, closed, _ := net.SplitHostPort(l.Addr().String())
 	l.Close()
 	for src, want := range map[string]string{
-		"telnet 127.0.0.1 " + closed: "telnet: 127.0.0.1: connection refused\n1",
-		"telnet nosuch.invalid":      "telnet: nosuch.invalid: no such host\n1",
+		"telnet 127.0.0.1 " + closed: "telnet: Failed to connect to 127.0.0.1:" + closed + ": connection refused\n1",
+		"telnet nosuch.invalid":      "telnet: Could not resolve host: nosuch.invalid\n1",
 		"telnet":                     "telnet: usage: telnet host [port]\n2",
 	} {
 		var errs strings.Builder
-		New().Run(src+"; echo $? >&2", NewIO(nil, nil, &errs))
+		shell.New().Run(src+"; echo $? >&2", shell.NewIO(nil, nil, &errs))
 		if got := strings.TrimSpace(errs.String()); got != want {
 			t.Errorf("%s: %q", src, got)
 		}
@@ -494,18 +497,46 @@ func TestTelnetDial(t *testing.T) {
 		}
 		return here, nil
 	})
-	defer UnregisterBuiltin("telnet")
-	sh := New()
+	defer RegisterTelnet(nil)
+	sh := shell.New()
 	sh.SetContext(context.WithValue(context.Background(), key{}, "window"))
 	go func() {
 		io.WriteString(there, "hello\n")
 		there.Close()
 	}()
 	var out strings.Builder
-	if status := sh.Run("telnet router", NewIO(nil, &out, &out)); status != 0 || out.String() != "hello\n" {
+	if status := sh.Run("telnet router", shell.NewIO(nil, &out, &out)); status != 0 || out.String() != "hello\n" {
 		t.Errorf("%d %q", status, out.String())
 	}
 	if _, err := here.Write(nil); !errors.Is(err, io.ErrClosedPipe) {
 		t.Errorf("not closed: %v", err)
+	}
+}
+
+// A connection that hides CloseWrite cannot tell the other end that the input is over.
+// Then the command ends, and does not wait for what will never happen.
+func TestTelnetNoCloseWrite(t *testing.T) {
+	port, next := listen(t)
+	RegisterTelnet(func(context.Context, string) (net.Conn, error) {
+		conn, err := net.Dial("tcp", "127.0.0.1:"+port)
+		return struct{ net.Conn }{conn}, err
+	})
+	defer RegisterTelnet(nil)
+	go func() {
+		p := next()
+		p.gets("hi\r\n")
+		p.says("hello\n")
+		p.ends()
+	}()
+	sh, _ := newShell(t)
+	done := make(chan string, 1)
+	go func() { done <- printed(sh, "echo hi | telnet x; echo $?") }()
+	select {
+	case got := <-done:
+		if got != "hello\n0\n" {
+			t.Errorf("prints %q", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("it does not end")
 	}
 }

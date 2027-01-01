@@ -828,7 +828,7 @@ write `a|b` and `(ab)+` without backslashes.
 
 `curl` gets what a URL names, and prints it or puts it into a file. It knows
 `http`, `https` and `ftp`. Without one of them in the URL it takes `http`. An app
-that has smsh in it may leave out this command, and `wget` and `ftp` too.
+that has smsh in it may leave out this command, and `ftp`, `telnet` and `wget` too.
 
     $ curl -O https://example.com/notes.txt
     $ curl -s https://api.example.com/items | grep name
@@ -1405,8 +1405,8 @@ The input can also be a file or a pipe:
 
 When it ends, `telnet` waits until nothing has come back for a second, tells the
 other end, and goes on printing until that closes the connection. A new line in the
-input is sent as CR and LF there too, so a file that is not text does not arrive as
-it was.
+input is sent as CR and LF there too, unless it has its CR already, so a file that is
+not text does not arrive as it was.
 
 The status is 0 when the connection was closed by either side, and 1 if there was
 none or it was lost.

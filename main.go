@@ -36,7 +36,6 @@ func main() {
 	}
 
 	netcmd.Register()
-	shell.RegisterTelnet(nil)
 	sh := shell.New()
 	so := shell.Options{
 		Errexit: opts.Errexit,

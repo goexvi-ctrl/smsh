@@ -12,8 +12,10 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/http/httpproxy"
@@ -444,13 +446,30 @@ func explain(err error) (failure, string) {
 		if op.Addr != nil {
 			to = " to " + op.Addr.String()
 		}
-		return failConnect, fmt.Sprintf("Failed to connect%s: %v", to, op.Err)
+		return failConnect, fmt.Sprintf("Failed to connect%s: %s", to, systemReason(op.Err))
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return failPartial, "The connection ended before all of it had come"
 	case errors.Is(err, io.EOF):
 		return failEmpty, "Empty reply from server"
+	case errors.As(err, &op):
+		return failOther, "The connection was lost: " + systemReason(op.Err)
 	}
 	return failOther, err.Error()
+}
+
+// systemReason is what the system says of an error of the network, without the name of
+// the call.
+func systemReason(err error) string {
+	var number syscall.Errno
+	if !errors.As(err, &number) {
+		return err.Error()
+	}
+	if number == syscall.EHOSTUNREACH && runtime.GOOS == "ios" {
+		// Also what iOS says when the user does not let the app.
+		return "no route to host. If it is on your own network, see that access is " +
+			"allowed in Settings > Privacy & Security > Local Network."
+	}
+	return number.Error()
 }
 
 // protocol is the version as curl writes it.
