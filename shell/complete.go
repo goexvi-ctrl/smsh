@@ -81,6 +81,8 @@ func (s *Shell) complete(src string, depth int) Completion {
 		if !strings.Contains(raw, "=") {
 			return withPrefix(s.aliases, w.text).completion(w.text, w.quote)
 		}
+	case "addfolder":
+		return s.completeFolder(w, at.before)
 	case "cd":
 		return s.completeFile(w, true, false, true)
 	case "rmdir":
@@ -101,10 +103,11 @@ func (s *Shell) complete(src string, depth int) Completion {
 
 // cursor is the place at the end of a text.
 type cursor struct {
-	word       string // the one that ends there, as it is written, or ""
-	command    string // whose argument it is, or "" if it is a command itself
-	arguments  bool   // the command has some already, other than options
-	redirected bool   // it is the file of a redirection
+	word       string   // the one that ends there, as it is written, or ""
+	command    string   // whose argument it is, or "" if it is a command itself
+	arguments  bool     // the command has some already, other than options
+	redirected bool     // it is the file of a redirection
+	before     []string // the arguments and options that the command has already
 }
 
 // findCursor finds out where the end of src is. It reports false if there is
@@ -143,6 +146,7 @@ func findCursor(src string) (at cursor, ok bool) {
 				at.redirected = false
 			case at.command != "":
 				at.arguments = at.arguments || !strings.HasPrefix(tok.val, "-")
+				at.before = append(at.before, tok.val)
 			case !assigns && !beforeCommand[tok.val]:
 				at.command = tok.val
 			}

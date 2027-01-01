@@ -787,6 +787,7 @@ write `a|b` and `(ab)+` without backslashes.
 
 | Command | What it does |
 |---|---|
+| `addfolder [-p path] [name]`, `addfolder -l`, `addfolder -r folder ...` | on an iPad or iPhone, [get access to another folder](#addfolder), list those you have added, or give some up |
 | `basename path [suffix]` | the last part of the path, without the suffix |
 | `chmod mode file ...` | set the permissions; the mode is octal, such as 644 |
 | `cp [-fr] file ... target` | copy; `-r` (or `-R`) for directories, in which symbolic links are copied as links, and FIFOs and devices not at all |
@@ -815,6 +816,41 @@ write `a|b` and `(ab)+` without backslashes.
 | `sleep seconds` | wait; the number can have a fraction |
 | `which name ...` | print the names that are commands or functions, the files of scripts and the definitions of aliases |
 | `xargs [-0rt] [-n number] [-I text] [command [argument ...]]` | run a builtin or a script, but not a function (without a command, `echo`), with the words of standard input as further arguments, in as many runs as it takes. In the input, quotes and `\` protect blanks. `-0`: a NUL ends each word and nothing is special, for `find -print0`; `-n`: at most so many words to a run; `-I`: a run for each line, which takes the place of `text` in the arguments; `-t`: print the commands too. Each run is on its own, as in `( )`, and has no input. Without any words nothing is run, with or without `-r`. The status is 123 if a run failed |
+
+### addfolder
+
+An app on an iPad or iPhone can open only its own files, and the folders that you
+have chosen for it. `addfolder` lets you choose one, in the dialog of the Files
+app. The folder is then there under its name in the app's own folder, for the
+shell and for the app, until you give it up:
+
+    $ addfolder
+    ~/Downloads -> /private/var/mobile/Containers/Shared/AppGroup/.../Downloads
+    $ ls Downloads
+
+Only some apps have the command, and a terminal has no need of it.
+
+| Usage | What it does |
+|---|---|
+| `addfolder` | choose a folder, and add it under its own name |
+| `addfolder name` | the same, under this name |
+| `addfolder -p path [name]` | open the dialog at `path`, so that you only have to agree |
+| `addfolder -l` | list the folders added, and where they are |
+| `addfolder -r folder ...` | give up folders |
+
+With `-p` look at the line that is printed: if the dialog cannot show `path` it
+opens somewhere else, and what you choose there is added.
+
+`-r` takes the name of a folder, the path of its link or its real path. Tab
+completes them. Only the link is removed, and nothing happens to the folder or
+what is in it. To add it again you have to choose it again.
+
+The link is a symbolic link. `rm -r name` and `mv name other` act on the link and
+not on the folder, but leave it to `-r` to remove it: the app makes it
+again the next time it starts. Commands on what is inside, such as
+`rm name/file`, act on the real files.
+
+The long options are `--path`, `--list` and `--release`.
 
 ### cd
 

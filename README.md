@@ -74,6 +74,7 @@ Main entry points:
     sh.SetContext / Context           what ends the shell and all it runs
     sh.Interrupt()                    stop the running command, as ^C does
     sh.SetTerminal(t)                 a screen and a keyboard for more
+    shell.RegisterFolders(f)          the command addfolder, for iOS
 
 The rest of this section is for an app, such as an editor or a terminal, that
 gives its users a shell.
@@ -349,6 +350,27 @@ like any other builtin and can be redirected and piped:
   pipe as `SIGPIPE` would.
 * It does not run in the thread of the user interface.
 
+### Folders that the user chooses
+
+On iOS an app can open only its own files and the folders that the user has chosen
+in a dialog.  `addfolder` is the command for that.  It exists if the app registers
+its side of it before the first shell:
+
+    shell.RegisterFolders(folders)
+
+`folders` is a `shell.Folders`, which has three methods:
+
+* `Add(ctx, name, path)` shows the dialog, makes a symbolic link to the folder and
+  remembers it.  It is called from the goroutine of the shell and waits for the user,
+  but not after `ctx` is done.  If you have several windows, put into the context
+  that you give to `SetContext` which one it is: `ctx` has the value too.  If the user
+  closes the dialog, return `shell.ErrNoFolder`.
+* `Release(name)` forgets the folder and removes the link, and nothing else.
+* `List()` returns the folders.  The Tab key calls it, so it must not wait for
+  anything, such as a folder in the cloud.
+
+Any shell can call them, so they have to be safe for concurrent use.
+
 ### Several shells
 
 A process can have any number of shells, each in a goroutine of its own and with
@@ -375,7 +397,8 @@ A process can have any number of shells, each in a goroutine of its own and with
 * The shell can open what the app can.  For a directory that the user has chosen
   outside the container, the app has to have called
   `startAccessingSecurityScopedResource`, and must not end that while the shell
-  can still use it.
+  can still use it.  [`addfolder`](#folders-that-the-user-chooses) lets the user
+  choose one from the shell.
 * The shell uses `stat`, which is on Apple's list of APIs that need a reason.  The
   app has to declare the category for file timestamps in its privacy manifest,
   `PrivacyInfo.xcprivacy`.
