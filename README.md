@@ -413,12 +413,12 @@ it, but should stop when `ctx` is done.
 `shell.RegisterOpener(o)` adds `open`. `o` has the method `Open(ctx, items)`, which
 shows files and opens links. Each item has the name as it was typed, and the path of
 the file or else the link. Which files you can show, and how, is up to you. `ctx` is as
-for `addfolder`, and tells you the window. Return when everything is on the
-screen, or will be without more from the shell. An error has a line for each item that you could not show.
+for `addfolder`, and tells you the window. Return when everything is on the screen, or
+will be without more from the shell. An error has a line for each item that you could
+not show.
 
 In Swift, `ShellClipboard` does all of the clipboard, once you have called its `start()`
-at launch, and `ShellLink.open` opens a link.
-They are in
+at launch, and `ShellLink.open` opens a link. They are in
 [swift/ClipboardAndLinks.swift](swift/ClipboardAndLinks.swift), which is part of the
 same Swift package, the module `AddedFolders`.
 
