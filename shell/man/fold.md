@@ -40,4 +40,4 @@ fold -w 1 word.txt
 
 ## See Also
 
-- [fmt](help:fmt), which also joins short lines
+- [fmt](fmt.md), which also joins short lines

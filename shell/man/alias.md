@@ -34,7 +34,7 @@ To define aliases for every interactive shell, put them into `.smshrc` in the ho
 - A file run with `.` or `source` uses the aliases of the current shell. A script run by name or with `sh` starts without any.
 - A script must be syntactically valid before its aliases are expanded. After `alias loop='for i in 1 2; do'`, the matching `done` is a syntax error in a script, but not at the prompt.
 
-An alias cannot use its arguments anywhere but at the end. Use a [function](help:function) for that.
+An alias cannot use its arguments anywhere but at the end. Use a [function](function.md) for that.
 
 A name cannot contain blanks, quotation marks, backquotes, `/`, `=`, `$`, a backslash, or an operator such as `;` or `|`. It cannot start with `#` or be a reserved word such as `if`.
 
@@ -48,6 +48,6 @@ A name cannot contain blanks, quotation marks, backquotes, `/`, `=`, `$`, a back
 
 ## See Also
 
-- [unalias](help:unalias), which removes aliases
-- [function](help:function), which defines a function
-- [type](help:type), which shows how a name is interpreted
+- [unalias](unalias.md), which removes aliases
+- [function](function.md), which defines a function
+- [type](type.md), which shows how a name is interpreted

@@ -122,6 +122,20 @@ func (s *Shell) manPage(name string) (string, error) {
 	if strings.Contains(name, "/") {
 		return s.readFile(name)
 	}
+	return ManualPage(name)
+}
+
+// ManualPage returns the Markdown of the manual page that man shows for a command or
+// reserved word: for "[", the page test. If there is none, the error is
+// fs.ErrNotExist.
+//
+// It is for a host that shows pages in its own way, and that can follow the links in
+// them. A link without a scheme to a file .md, such as grep.md#patterns, leads to the
+// page with the name of the file, whatever directory the link has.
+func ManualPage(name string) (string, error) {
+	if strings.Contains(name, "/") {
+		return "", fs.ErrNotExist
+	}
 	if page, ok := pageNames[name]; ok {
 		name = page
 	}
@@ -134,16 +148,30 @@ func (s *Shell) manPage(name string) (string, error) {
 	return "", fs.ErrNotExist
 }
 
+// ManualPages returns the names of all pages, sorted, for ManualPage. Names that share
+// the page of another, such as "[", are not in it. Pages of commands that only a host
+// registers are, even if it has not.
+func ManualPages() []string {
+	var names []string
+	for _, pages := range manuals {
+		entries, _ := fs.ReadDir(pages, ".")
+		for _, e := range entries {
+			if name, ok := strings.CutSuffix(e.Name(), ".md"); ok && !e.IsDir() {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // manNames are the names that start with prefix of the commands and reserved words
 // with a page.
 func manNames(prefix string) choices {
 	c := choices{}
-	for _, pages := range manuals {
-		entries, _ := fs.ReadDir(pages, ".")
-		for _, e := range entries {
-			if name, ok := strings.CutSuffix(e.Name(), ".md"); ok && strings.HasPrefix(name, prefix) {
-				c[name] = ""
-			}
+	for _, name := range ManualPages() {
+		if strings.HasPrefix(name, prefix) {
+			c[name] = ""
 		}
 	}
 	delete(c, pageNames[":"]) // that is no command

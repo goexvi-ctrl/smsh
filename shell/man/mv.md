@@ -53,4 +53,4 @@ To move files to another volume, `mv` copies them and then removes the originals
 
 ## See Also
 
-- [cp](help:cp), which copies files
+- [cp](cp.md), which copies files

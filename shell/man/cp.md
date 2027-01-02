@@ -47,5 +47,5 @@ If the target is a symbolic link to a file, `cp` overwrites the file and keeps t
 
 ## See Also
 
-- [mv](help:mv), which moves files
-- [ln](help:ln), which creates links
+- [mv](mv.md), which moves files
+- [ln](ln.md), which creates links

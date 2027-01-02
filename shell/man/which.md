@@ -32,5 +32,5 @@ cat "$(which greet)"
 
 ## See Also
 
-- [type](help:type), which describes each name in words
-- [command](help:command), which does the same with `-v`
+- [type](type.md), which describes each name in words
+- [command](command.md), which does the same with `-v`

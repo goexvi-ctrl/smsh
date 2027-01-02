@@ -41,5 +41,5 @@ sort new.txt | comm -13 old.sorted -
 
 ## See Also
 
-- [sort](help:sort), which sorts files
-- [diff](help:diff), which compares files that are not sorted
+- [sort](sort.md), which sorts files
+- [diff](diff.md), which compares files that are not sorted

@@ -98,5 +98,5 @@ if grep -q milk list.txt; then echo "buy milk"; fi
 
 ## See Also
 
-- [sed](help:sed), which edits lines that match a pattern
-- [find](help:find), which searches for files by name
+- [sed](sed.md), which edits lines that match a pattern
+- [find](find.md), which searches for files by name

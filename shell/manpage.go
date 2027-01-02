@@ -3,6 +3,7 @@ package shell
 import (
 	"cmp"
 	"html"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -479,10 +480,20 @@ func closing(text string, opens, closes byte) int {
 	return -1
 }
 
+// linkedPage returns the name of the manual page that a link leads to, or "" if it
+// leads elsewhere. The directory in the link is for other readers of Markdown: man
+// finds a page by its name.
+func linkedPage(to string) string {
+	file, _, _ := strings.Cut(to, "#")
+	if name, ok := strings.CutSuffix(path.Base(file), ".md"); ok && !strings.Contains(file, ":") {
+		return name
+	}
+	return ""
+}
+
 // link returns the text for a link, with where it leads unless that is clear.
 func (p *pageWriter) link(label, to string) string {
-	if page, ok := strings.CutPrefix(to, "help:"); ok {
-		page, _, _ = strings.Cut(page, "#")
+	if page := linkedPage(to); page != "" {
 		if page == p.name || page == label {
 			return label
 		}

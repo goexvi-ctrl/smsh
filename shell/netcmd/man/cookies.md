@@ -75,5 +75,5 @@ Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which reads and writes cookie files with `-b` and `-c`
-- [wget](help:wget), which does so with `--load-cookies` and `--save-cookies`
+- [curl](curl.md), which reads and writes cookie files with `-b` and `-c`
+- [wget](wget.md), which does so with `--load-cookies` and `--save-cookies`

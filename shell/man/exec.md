@@ -40,4 +40,4 @@ In an interactive shell, `exec >file` redirects the output of all subsequent com
 
 ## See Also
 
-- [eval](help:eval), which runs a string as a command
+- [eval](eval.md), which runs a string as a command

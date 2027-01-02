@@ -24,7 +24,7 @@ A `-` sets an option, and a `+` unsets it.
 | `-o` alone | Lists the options and their state |
 | `+o` alone | Prints commands that restore the current options |
 
-The variable `$-` contains the letters of the options that are set. A script run by name or with `sh` starts with all options unset, and its changes do not affect the calling shell. A file run with [source](help:source) shares the options of the shell.
+The variable `$-` contains the letters of the options that are set. A script run by name or with `sh` starts with all options unset, and its changes do not affect the calling shell. A file run with [source](source.md) shares the options of the shell.
 
 At the prompt, `set -e` exits the interactive shell when a command fails.
 
@@ -58,7 +58,7 @@ The exit status is 0, or 1 if an option is invalid.
 
 ## See Also
 
-- [shift](help:shift), which removes positional parameters
-- [unset](help:unset), which removes variables
-- [export](help:export), which exports variables
-- [sh](help:sh), which accepts the same options
+- [shift](shift.md), which removes positional parameters
+- [unset](unset.md), which removes variables
+- [export](export.md), which exports variables
+- [sh](sh.md), which accepts the same options

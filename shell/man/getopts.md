@@ -57,4 +57,4 @@ files: file1 file2
 
 ## See Also
 
-- [shift](help:shift), which removes the parsed options
+- [shift](shift.md), which removes the parsed options

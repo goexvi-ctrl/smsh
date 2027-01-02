@@ -49,5 +49,5 @@ In the editor vi, `!}fmt` and Return, typed at the start of a paragraph, reforma
 
 ## See Also
 
-- [cfmt](help:cfmt), which reformats comments in source code
-- [fold](help:fold), which only breaks long lines
+- [cfmt](cfmt.md), which reformats comments in source code
+- [fold](fold.md), which only breaks long lines

@@ -47,5 +47,5 @@ In a pipeline, `head` exits once it has printed its lines. The command before it
 
 ## See Also
 
-- [tail](help:tail), which prints the last lines
-- [sed](help:sed), which can print any range of lines
+- [tail](tail.md), which prints the last lines
+- [sed](sed.md), which can print any range of lines

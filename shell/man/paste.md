@@ -46,4 +46,4 @@ prints `1,2,3,4,5`.
 
 ## See Also
 
-- [cut](help:cut), which selects columns
+- [cut](cut.md), which selects columns

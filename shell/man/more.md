@@ -8,7 +8,7 @@ more [file ...]
 
 A file named `-` is standard input. Several files are shown as one text, each preceded by its name. Text that fits on the screen is printed without waiting.
 
-If the output is not a terminal, or the command runs in the background, `more` copies its input to standard output, as [cat](help:cat) does.
+If the output is not a terminal, or the command runs in the background, `more` copies its input to standard output, as [cat](cat.md) does.
 
 ## Keys
 
@@ -31,7 +31,7 @@ If the output is not a terminal, or the command runs in the background, `more` c
 
 At the end of the text, `more` shows `(END)`, and the keys that move forward quit.
 
-A search pattern is a regular expression, as described in [grep](help:grep#patterns). The matching line moves to the top of the screen, and all matches are highlighted. An empty pattern repeats the last one.
+A search pattern is a regular expression, as described in [grep](grep.md#patterns). The matching line moves to the top of the screen, and all matches are highlighted. An empty pattern repeats the last one.
 
 ## Display
 

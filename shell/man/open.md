@@ -39,4 +39,4 @@ Only some apps have this command. `help` lists it if it is available. The progra
 
 ## See Also
 
-- [more](help:more), which shows text in the terminal
+- [more](more.md), which shows text in the terminal

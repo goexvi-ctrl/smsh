@@ -43,7 +43,7 @@ For `-size` and `-mtime`, `+n` means more than `n`, and `-n` less than `n`.
 
 `-maxdepth` and `-mindepth` apply to the whole search, wherever they appear in the expression.
 
-There is no `-exec` or `-delete`; use [xargs](help:xargs) to process the files. The tests `-empty` and `-perm` and the option `-L` are not supported either.
+There is no `-exec` or `-delete`; use [xargs](xargs.md) to process the files. The tests `-empty` and `-perm` and the option `-L` are not supported either.
 
 ## Examples
 
@@ -77,6 +77,6 @@ find . -name '*.tmp' -print0 | xargs -0 rm -f
 
 ## See Also
 
-- [grep](help:grep), which searches the contents of files
-- [ls](help:ls), which lists one directory
-- [xargs](help:xargs), which runs a command on the files found
+- [grep](grep.md), which searches the contents of files
+- [ls](ls.md), which lists one directory
+- [xargs](xargs.md), which runs a command on the files found

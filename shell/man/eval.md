@@ -33,5 +33,5 @@ The exit status is that of the last command, 0 if there is no command, or 1 if t
 
 ## See Also
 
-- [source](help:source), which runs the commands in a file
-- [sh](help:sh), which runs commands in a new shell
+- [source](source.md), which runs the commands in a file
+- [sh](sh.md), which runs commands in a new shell

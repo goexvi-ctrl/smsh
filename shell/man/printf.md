@@ -88,4 +88,4 @@ There are no options, so the format can start with a `-`.
 
 ## See Also
 
-- [echo](help:echo), which prints its arguments unformatted
+- [echo](echo.md), which prints its arguments unformatted

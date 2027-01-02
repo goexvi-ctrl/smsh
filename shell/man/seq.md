@@ -41,5 +41,5 @@ printf '%03d\n' $(seq 8 11)
 
 ## See Also
 
-- [for](help:for), which runs commands for each word
-- [printf](help:printf), which prints formatted output
+- [for](for.md), which runs commands for each word
+- [printf](printf.md), which prints formatted output

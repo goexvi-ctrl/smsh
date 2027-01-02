@@ -59,5 +59,5 @@ In a terminal, `ls` marks files that are stored in iCloud and not downloaded to 
 
 ## See Also
 
-- [find](help:find), which searches directories recursively
-- [du](help:du), which shows disk usage
+- [find](find.md), which searches directories recursively
+- [du](du.md), which shows disk usage

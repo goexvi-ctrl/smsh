@@ -33,4 +33,4 @@ unalias ll
 
 ## See Also
 
-- [alias](help:alias), which defines and lists aliases
+- [alias](alias.md), which defines and lists aliases

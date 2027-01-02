@@ -39,5 +39,5 @@ The exit status is always 0. An invalid number is treated as 1.
 
 ## See Also
 
-- [continue](help:continue), which starts the next iteration
-- [for](help:for) and [while](help:while), which describe the loops
+- [continue](continue.md), which starts the next iteration
+- [for](for.md) and [while](while.md), which describe the loops

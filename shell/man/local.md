@@ -46,5 +46,5 @@ x=$(cmd) || return
 
 ## See Also
 
-- [function](help:function), which defines a function
-- [return](help:return), which returns from a function
+- [function](function.md), which defines a function
+- [return](return.md), which returns from a function

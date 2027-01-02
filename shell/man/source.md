@@ -51,5 +51,5 @@ say hello
 
 ## See Also
 
-- [sh](help:sh), which runs a script in a new shell
-- [return](help:return), which terminates the file
+- [sh](sh.md), which runs a script in a new shell
+- [return](return.md), which terminates the file

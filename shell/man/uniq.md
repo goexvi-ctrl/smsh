@@ -43,4 +43,4 @@ sort names.txt | uniq -c | sort -rn
 
 ## See Also
 
-- [sort](help:sort), which also removes duplicates with `-u`
+- [sort](sort.md), which also removes duplicates with `-u`

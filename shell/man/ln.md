@@ -49,5 +49,5 @@ ln -s version2 current
 
 ## See Also
 
-- [readlink](help:readlink), which prints the target of a symbolic link
-- [cp](help:cp), which creates an independent copy
+- [readlink](readlink.md), which prints the target of a symbolic link
+- [cp](cp.md), which creates an independent copy

@@ -58,5 +58,5 @@ Additional arguments are ignored, so `cd My Notes` without quotation marks chang
 
 ## See Also
 
-- [pwd](help:pwd), which prints the current directory
-- [realpath](help:realpath), which resolves symbolic links
+- [pwd](pwd.md), which prints the current directory
+- [realpath](realpath.md), which resolves symbolic links

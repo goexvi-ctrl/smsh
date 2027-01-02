@@ -60,4 +60,4 @@ In a script that is itself read from standard input, as in `sh <script`, `read` 
 
 ## See Also
 
-- [getopts](help:getopts), which parses the options of a script
+- [getopts](getopts.md), which parses the options of a script

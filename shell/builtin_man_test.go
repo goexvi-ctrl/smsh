@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
 	"math/rand"
@@ -115,8 +116,9 @@ func TestPageInline(t *testing.T) {
 		{"<br> <https://go.dev> <me@example.com>", "<br> https://go.dev me@example.com"},
 		{"[Go](https://go.dev) [go.dev](https://go.dev/)", "Go (https://go.dev) go.dev"},
 		{"![a picture](a.png)!", "a picture!"},
-		{"[`vi`](help:vi) [the editor](help:vi#keys)", "vi the editor (man vi)"},
-		{"[above](help:here#top) [above](#top)", "above above"},
+		{"[`vi`](vi.md) [the editor](../man/vi.md#keys)", "vi the editor (man vi)"},
+		{"[above](here.md#top) [above](#top)", "above above"},
+		{"[a](https://x.org/a.md) [b](a.txt) [c](.md)", "a (https://x.org/a.md) b (a.txt) c (.md)"},
 		{"[a [b] c](https://x.org/a_(b)_c \"title\")", "a [b] c (https://x.org/a_(b)_c)"},
 		{"*[in *link*](https://x.org)* [t][ref] [", "in link (https://x.org) [t][ref] ["},
 	} {
@@ -132,7 +134,7 @@ func TestPageInline(t *testing.T) {
 func TestRenderAnything(t *testing.T) {
 	parts := []string{
 		"#", "##", "###", " ", " ", "\n", "\n", "- ", "1. ", "12. ", ">", "|", "|", `\`, "`", "*", "**", "_",
-		"[", "]", "(", ")", "](", "!", "<", "&amp;", "help:x", "word", "a", "é", "e\u0301", "漢字", "👩‍👩‍👧", "\xff", "\t", "---",
+		"[", "]", "(", ")", "](", "!", "<", "&amp;", "x.md", "word", "a", "é", "e\u0301", "漢字", "👩‍👩‍👧", "\xff", "\t", "---",
 	}
 	r := rand.New(rand.NewSource(1))
 	for range 20000 {
@@ -152,8 +154,9 @@ func TestRenderAnything(t *testing.T) {
 	}
 }
 
-// pageFaults returns what is wrong with a page that man would not report.
-func pageFaults(src string, exists func(page, anchor string) bool) []string {
+// pageFaults returns what is wrong with a page that man would not report. exists says
+// whether a file that the page links to exists, and has the heading.
+func pageFaults(src string, exists func(file, anchor string) bool) []string {
 	var faults []string
 	title, blocks := parsePage(src)
 	if title == "" || len(blocks) == 0 {
@@ -162,7 +165,7 @@ func pageFaults(src string, exists func(page, anchor string) bool) []string {
 	if strings.Contains(src, "\r") || strings.HasPrefix(src, "\uFEFF") || strings.Count(src, "```")%2 != 0 {
 		faults = append(faults, "a carriage return, a byte order mark or an open code block")
 	}
-	links := regexp.MustCompile(`\]\((help:)?([^)#]*)#?([^)]*)\)`)
+	links := regexp.MustCompile(`\]\(([^)#]*)#?([^)]*)\)`)
 	anchors := pageAnchors(blocks)
 	if sorted := slices.Sorted(slices.Values(anchors)); len(slices.Compact(sorted)) != len(anchors) {
 		faults = append(faults, "two headings have the same anchor")
@@ -181,7 +184,7 @@ func pageFaults(src string, exists func(page, anchor string) bool) []string {
 		}
 		text := regexp.MustCompile("`[^`]*`").ReplaceAllString(strings.Join(b.lines, " "), "")
 		for _, link := range links.FindAllStringSubmatch(text, -1) {
-			if link[1] == "help:" && !exists(link[2], link[3]) || link[1] == "" && !strings.HasPrefix(link[2], "https:") {
+			if !strings.HasPrefix(link[1], "https:") && !exists(link[1], link[2]) {
 				faults = append(faults, "a bad link: "+link[0])
 			}
 		}
@@ -217,10 +220,6 @@ func TestOwnPages(t *testing.T) {
 		src, _ := fs.ReadFile(files, name)
 		return string(src)
 	}
-	exists := func(page, anchor string) bool {
-		_, blocks := parsePage(read("man/"+page+".md") + read("netcmd/man/"+page+".md"))
-		return len(blocks) > 0 && (anchor == "" || slices.Contains(pageAnchors(blocks), anchor))
-	}
 
 	// The commands that only a host registers are there for their descriptions.
 	always, wasFolders := maps.Clone(builtinTab), folders
@@ -248,6 +247,12 @@ func TestOwnPages(t *testing.T) {
 			t.Errorf("%s: there is no such command, or only if a host registers it, and man/HOST-COMMANDS.txt does not say so", name)
 		} else if want := "# " + command + " - " + b.desc; first != want {
 			t.Errorf("%s starts with %q, and not as help has it, %q", name, first, want)
+		}
+		exists := func(file, anchor string) bool {
+			file = path.Join(path.Dir(name), file) // where other readers of Markdown look
+			_, blocks := parsePage(read(file))
+			return linkedPage(file) != "" && len(blocks) > 0 &&
+				(anchor == "" || slices.Contains(pageAnchors(blocks), anchor))
 		}
 		for _, fault := range pageFaults(src, exists) {
 			t.Errorf("%s: %s", name, fault)
@@ -301,7 +306,7 @@ func TestMan(t *testing.T) {
 	registerManual(t, fstest.MapFS{"one.md": page("first"), "both.md": page("old"), "sub/deep.md": page("deep")})
 	registerManual(t, fstest.MapFS{"both.md": page("new"), "words.md": page(words), "bad.md/x": page("")})
 	dir := tempDir(t)
-	os.WriteFile(dir+"/mine.md", []byte("# Mine\n\nSee [it](help:mine)."), 0o666)
+	os.WriteFile(dir+"/mine.md", []byte("# Mine\n\nSee [it](mine.md)."), 0o666)
 	sh := inDir(t, dir)
 	for _, tc := range []struct{ src, want string }{
 		{"man one", "    first\n"},
@@ -328,6 +333,44 @@ func TestMan(t *testing.T) {
 	}
 	if got := output(sh, "man man"); !strings.HasPrefix(got, "man - display online manual pages\n"+strings.Repeat("═", 33)+"\n\n    man shows the manual page of a command, or") {
 		t.Errorf("man man prints %.100q", got)
+	}
+}
+
+// A host can get the pages that man shows.
+func TestManualPage(t *testing.T) {
+	registerManual(t, fstest.MapFS{
+		"more.md": &fstest.MapFile{Data: []byte("mine")}, "greet.md": &fstest.MapFile{Data: []byte("hello")},
+		"none.md/x": &fstest.MapFile{}, "notes.txt": &fstest.MapFile{},
+	})
+	names := ManualPages()
+	if !slices.IsSorted(names) || len(slices.Compact(slices.Clone(names))) != len(names) {
+		t.Errorf("not sorted, or not once each: %q", names)
+	}
+	for _, name := range []string{"colon", "greet", "if", "more", "pbcopy", "test"} {
+		if !slices.Contains(names, name) {
+			t.Errorf("there is no %s in %q", name, names)
+		}
+	}
+	for _, name := range []string{"[", "none", "notes", "notes.txt"} {
+		if slices.Contains(names, name) {
+			t.Errorf("%s is in %q", name, names)
+		}
+	}
+	for _, name := range names {
+		if src, err := ManualPage(name); err != nil || src == "" {
+			t.Errorf("%s: %q, %v", name, src, err)
+		}
+	}
+	test, _ := ManualPage("test")
+	for name, want := range map[string]string{"more": "mine", "greet": "hello", "[": test} {
+		if src, err := ManualPage(name); err != nil || src != want {
+			t.Errorf("%s: %.50q, %v", name, src, err)
+		}
+	}
+	for _, name := range []string{"nosuch", "./greet.md", "man/ls", "..", ""} {
+		if src, err := ManualPage(name); src != "" || !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %.50q, %v", name, src, err)
+		}
 	}
 }
 

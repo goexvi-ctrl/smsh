@@ -42,5 +42,5 @@ The exit status is that of the command, or
 
 ## See Also
 
-- [type](help:type), which describes each name in words
-- [which](help:which), which is the same as `command -v`
+- [type](type.md), which describes each name in words
+- [which](which.md), which is the same as `command -v`

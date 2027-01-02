@@ -20,7 +20,7 @@ The script is always run by smsh, whatever its `#!` line specifies. `sh` does no
 |---|---|
 | `-c commands` | Runs the commands in this argument. The next argument is `$0`, and the rest are the positional parameters |
 | `-s` | Reads the script from standard input. Required only if there are arguments, which are the positional parameters |
-| `-e`, `-f`, `-u`, `-x`, `-o name` | Set shell options, as described in [set](help:set) |
+| `-e`, `-f`, `-u`, `-x`, `-o name` | Set shell options, as described in [set](set.md) |
 
 A file named `-` is a file, not standard input. The option `-n` is not supported.
 
@@ -58,5 +58,5 @@ The exit status is that of the last command, or
 
 ## See Also
 
-- [source](help:source), which runs a script in the current shell, and compares the ways to run one
-- [smsh](help:smsh), which describes the program
+- [source](source.md), which runs a script in the current shell, and compares the ways to run one
+- [smsh](smsh.md), which describes the program

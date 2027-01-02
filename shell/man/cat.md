@@ -40,5 +40,5 @@ date | cat - notes.txt >dated.txt
 
 ## See Also
 
-- [more](help:more), which shows text a screen at a time
-- [head](help:head) and [tail](help:tail), which print the first and last lines
+- [more](more.md), which shows text a screen at a time
+- [head](head.md) and [tail](tail.md), which print the first and last lines

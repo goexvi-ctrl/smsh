@@ -46,5 +46,5 @@ cut -d , -f 2 people.csv | sort -u
 
 ## See Also
 
-- [paste](help:paste), which joins lines of files as columns
-- [sed](help:sed), which edits lines with patterns
+- [paste](paste.md), which joins lines of files as columns
+- [sed](sed.md), which edits lines with patterns

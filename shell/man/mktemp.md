@@ -46,4 +46,4 @@ trap 'rm -rf "$dir"' EXIT
 
 ## See Also
 
-- [trap](help:trap), which runs commands at exit
+- [trap](trap.md), which runs commands at exit

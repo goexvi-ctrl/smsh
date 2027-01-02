@@ -27,5 +27,5 @@ The exit status is always 0. An invalid number is treated as 1.
 
 ## See Also
 
-- [break](help:break), which terminates a loop
-- [for](help:for) and [while](help:while), which describe the loops
+- [break](break.md), which terminates a loop
+- [for](for.md) and [while](while.md), which describe the loops

@@ -42,6 +42,6 @@ LANG=C sh report.sh
 
 ## See Also
 
-- [env](help:env), which prints the environment or runs a command in a changed one
-- [set](help:set), which lists all variables
-- [unset](help:unset), which removes variables
+- [env](env.md), which prints the environment or runs a command in a changed one
+- [set](set.md), which lists all variables
+- [unset](unset.md), which removes variables

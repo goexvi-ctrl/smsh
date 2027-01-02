@@ -117,4 +117,4 @@ Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which also transfers files with FTP
+- [curl](curl.md), which also transfers files with FTP

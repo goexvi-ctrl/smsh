@@ -64,7 +64,7 @@ Another delimiter can enclose a pattern if a backslash precedes it, as in `\,/us
 
 ## Patterns
 
-Patterns are basic regular expressions, or extended ones with `-E`. `^`, `$`, `.`, `[a-z]` and `*` have the same meaning in both, as described in [grep](help:grep#patterns). The other operators differ:
+Patterns are basic regular expressions, or extended ones with `-E`. `^`, `$`, `.`, `[a-z]` and `*` have the same meaning in both, as described in [grep](grep.md#patterns). The other operators differ:
 
 | Basic | Extended |
 |---|---|
@@ -107,5 +107,5 @@ sed 's/old/new/' list.txt >tmp && mv tmp list.txt
 
 ## See Also
 
-- [grep](help:grep), which prints lines that match a pattern
-- [tr](help:tr), which replaces single characters
+- [grep](grep.md), which prints lines that match a pattern
+- [tr](tr.md), which replaces single characters

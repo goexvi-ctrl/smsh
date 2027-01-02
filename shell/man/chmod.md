@@ -41,5 +41,5 @@ find work -type f -print0 | xargs -0 chmod 644
 
 ## See Also
 
-- [umask](help:umask), which sets the permissions of new files
-- [ls](help:ls), which prints permissions with `-l`
+- [umask](umask.md), which sets the permissions of new files
+- [ls](ls.md), which prints permissions with `-l`

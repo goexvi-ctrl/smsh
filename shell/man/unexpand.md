@@ -35,4 +35,4 @@ unexpand -t 4 list.txt
 
 ## See Also
 
-- [expand](help:expand), which converts tabs to spaces
+- [expand](expand.md), which converts tabs to spaces

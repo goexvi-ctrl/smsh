@@ -37,5 +37,5 @@ if [ -L notes.txt ]; then echo "it is a link"; fi
 
 ## See Also
 
-- [realpath](help:realpath), which prints the absolute path of an existing file
-- [ln](help:ln), which creates links
+- [realpath](realpath.md), which prints the absolute path of an existing file
+- [ln](ln.md), which creates links

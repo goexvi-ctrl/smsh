@@ -34,5 +34,5 @@ shift $((OPTIND - 1))
 
 ## See Also
 
-- [getopts](help:getopts), which parses options
-- [set](help:set), which replaces the positional parameters
+- [getopts](getopts.md), which parses options
+- [set](set.md), which replaces the positional parameters

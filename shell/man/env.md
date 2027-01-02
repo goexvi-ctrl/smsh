@@ -40,5 +40,5 @@ The exit status is that of the command, or
 
 ## See Also
 
-- [export](help:export), which exports variables
-- [set](help:set), which lists all variables
+- [export](export.md), which exports variables
+- [set](set.md), which lists all variables

@@ -45,4 +45,4 @@ The exit status is 0, or 1 if the output could not be written.
 
 ## See Also
 
-- [printf](help:printf), which prints formatted output
+- [printf](printf.md), which prints formatted output

@@ -55,4 +55,4 @@ ls | diff files.txt -
 
 ## See Also
 
-- [comm](help:comm), which compares sorted files
+- [comm](comm.md), which compares sorted files

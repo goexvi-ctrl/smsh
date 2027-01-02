@@ -75,5 +75,5 @@ sort list.txt >tmp && mv tmp list.txt
 
 ## See Also
 
-- [uniq](help:uniq), which filters duplicate lines
-- [comm](help:comm), which compares sorted files
+- [uniq](uniq.md), which filters duplicate lines
+- [comm](comm.md), which compares sorted files

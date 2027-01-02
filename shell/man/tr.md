@@ -67,4 +67,4 @@ echo "$PATH" | tr : '\n'
 
 ## See Also
 
-- [sed](help:sed), which replaces strings and patterns
+- [sed](sed.md), which replaces strings and patterns

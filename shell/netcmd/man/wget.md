@@ -68,7 +68,7 @@ Recursive downloads (`-r`) are not supported.
 
 ## FTP
 
-The path of a URL is relative to the login directory. For an absolute path, use two slashes, as in `ftp://ftp.example.com//pub/a.txt`. Without a user name, the login is anonymous. `wget` cannot list or download a directory; [curl](help:curl) can list one.
+The path of a URL is relative to the login directory. For an absolute path, use two slashes, as in `ftp://ftp.example.com//pub/a.txt`. Without a user name, the login is anonymous. `wget` cannot list or download a directory; [curl](curl.md) can list one.
 
 ## Examples
 
@@ -119,5 +119,5 @@ Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which has more options, and can upload files
-- [cookies](help:cookies), which lists the cookies in a file
+- [curl](curl.md), which has more options, and can upload files
+- [cookies](cookies.md), which lists the cookies in a file

@@ -6,7 +6,7 @@
 man [-w columns] name ...
 ```
 
-Several pages are shown one after another. In a terminal, `man` shows the text a screen at a time, like the command [more](help:more): Space moves forward, `b` moves back, `/` searches, `h` lists the other keys, and `q` quits. If the output is not a terminal, or the command `more` is not available, `man` writes the pages to standard output.
+Several pages are shown one after another. In a terminal, `man` shows the text a screen at a time, like the command [more](more.md): Space moves forward, `b` moves back, `/` searches, `h` lists the other keys, and `q` quits. If the output is not a terminal, or the command `more` is not available, `man` writes the pages to standard output.
 
 ## Options
 
@@ -81,7 +81,7 @@ An example of a page:
 
 ## See Also
 
-- [man](help:man), which shows manual pages
+- [man](man.md), which shows manual pages
 - [Go](https://go.dev), in which `greet` is written
 ```
 
@@ -108,13 +108,15 @@ Within text, this markup is recognized:
 | Markup | Printed as |
 |---|---|
 | `**bold**`, `*italic*`, `` `code` `` | The text without the markup |
-| `[the editor](help:vi)` | the editor (man vi), or only the text if it is the name of the page |
+| `[the editor](vi.md)` | the editor (man vi), or only the text if it is the name of the page |
 | `[Go](https://go.dev)` | Go (https://go.dev) |
 | `<https://go.dev>` | The address |
 | `&lt;` | The character that the HTML entity represents |
 | `\*` | The punctuation character after the backslash |
 
 `_` has the same meaning as `*`.
+
+To refer to another manual page, link to its file, as in `[grep](grep.md)`. Add the anchor of a heading to refer to a section, as in `[grep](grep.md#patterns)`. The anchor is the heading in lowercase, without markup and apostrophes, and with each run of other characters that are not letters or digits replaced by a hyphen. `man` cannot follow links, but other programs that show the pages can. They, and `man`, find a page by the name of its file, and ignore any directory in the link.
 
 Enclose commands, file names, and any text that contains `*`, `_`, `<`, `&` or a backslash in backquotes. Code is printed literally, except that a tab becomes a space, and that a `|` in a table must be preceded by a backslash.
 
@@ -131,4 +133,4 @@ Other Markdown, such as HTML tags, is printed as it is. `man` does not report er
 
 ## See Also
 
-- [help](help:help), which lists the builtin commands
+- [help](help.md), which lists the builtin commands

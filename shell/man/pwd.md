@@ -31,4 +31,4 @@ dir=$(pwd)
 
 ## See Also
 
-- [cd](help:cd), which changes the current directory
+- [cd](cd.md), which changes the current directory

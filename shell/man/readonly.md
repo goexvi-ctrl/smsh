@@ -1,6 +1,6 @@
 # readonly - mark variables read-only (accepted, not enforced)
 
-`readonly` is accepted for compatibility with other shells, but does not make a variable read-only. It is the same as [export](help:export).
+`readonly` is accepted for compatibility with other shells, but does not make a variable read-only. It is the same as [export](export.md).
 
 ```
 readonly name[=value] ...

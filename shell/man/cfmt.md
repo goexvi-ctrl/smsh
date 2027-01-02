@@ -53,4 +53,4 @@ func Hello(name string) string {
 
 ## See Also
 
-- [fmt](help:fmt), which reformats plain text
+- [fmt](fmt.md), which reformats plain text

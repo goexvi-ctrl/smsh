@@ -63,4 +63,4 @@ seq 3 | xargs -n 1 sh -c 'echo "number $1"; date' sh
 
 ## See Also
 
-- [find](help:find), which searches for files
+- [find](find.md), which searches for files

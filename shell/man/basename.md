@@ -36,4 +36,4 @@ Parameter expansion does the same without a command: `${f##*/}` is the last comp
 
 ## See Also
 
-- [dirname](help:dirname), which prints the directory of a path
+- [dirname](dirname.md), which prints the directory of a path

@@ -16,7 +16,7 @@ A redirection or a pipe after the `done` applies to the whole loop.
 
 > A pattern that matches no file is not replaced. If there are no such files, `for f in *.txt` runs the commands once, with `f` set to `*.txt`.
 
-The arithmetic form of ksh, `for ((i = 0; i < 3; i++))`, is not supported. Use [seq](help:seq).
+The arithmetic form of ksh, `for ((i = 0; i < 3; i++))`, is not supported. Use [seq](seq.md).
 
 ## Examples
 
@@ -49,6 +49,6 @@ The exit status is that of the last command that ran, or 0 if none ran.
 
 ## See Also
 
-- [while](help:while), which repeats commands while a condition is true
-- [break](help:break), which terminates a loop
-- [continue](help:continue), which starts the next iteration
+- [while](while.md), which repeats commands while a condition is true
+- [break](break.md), which terminates a loop
+- [continue](continue.md), which starts the next iteration

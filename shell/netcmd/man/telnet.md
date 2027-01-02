@@ -61,4 +61,4 @@ Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which transfers files from web and FTP servers
+- [curl](curl.md), which transfers files from web and FTP servers

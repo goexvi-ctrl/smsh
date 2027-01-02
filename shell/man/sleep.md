@@ -26,4 +26,4 @@ sleep $((5 * 60)); echo "tea is ready"
 
 ## See Also
 
-- [wait](help:wait), which waits for background commands
+- [wait](wait.md), which waits for background commands

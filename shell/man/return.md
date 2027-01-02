@@ -30,6 +30,6 @@ The caller finds the status in `$?`.
 
 ## See Also
 
-- [exit](help:exit), which terminates the shell or script
-- [function](help:function), which defines a function
-- [local](help:local), which declares local variables
+- [exit](exit.md), which terminates the shell or script
+- [function](function.md), which defines a function
+- [local](local.md), which declares local variables

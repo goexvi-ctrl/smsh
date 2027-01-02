@@ -20,5 +20,5 @@ The exit status is always 0.
 
 ## See Also
 
-- [false](help:false), which returns false
-- [`:`](help:colon), which does the same
+- [false](false.md), which returns false
+- [`:`](colon.md), which does the same

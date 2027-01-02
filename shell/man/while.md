@@ -51,8 +51,8 @@ The exit status is that of the last command that ran in the body, or 0 if the bo
 
 ## See Also
 
-- [for](help:for), which runs commands once for each word
-- [test](help:test), which evaluates conditions
-- [read](help:read), which reads a line
-- [break](help:break), which terminates a loop
-- [continue](help:continue), which starts the next iteration
+- [for](for.md), which runs commands once for each word
+- [test](test.md), which evaluates conditions
+- [read](read.md), which reads a line
+- [break](break.md), which terminates a loop
+- [continue](continue.md), which starts the next iteration

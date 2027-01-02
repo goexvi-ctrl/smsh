@@ -32,4 +32,4 @@ done
 
 ## See Also
 
-- [rm](help:rm), which removes directories and their contents with `-r`
+- [rm](rm.md), which removes directories and their contents with `-r`

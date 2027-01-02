@@ -52,5 +52,5 @@ The exit status is that of the last command that ran, or 0 if none ran.
 
 ## See Also
 
-- [if](help:if), which runs commands if a condition is true
-- [test](help:test), which compares strings and numbers
+- [if](if.md), which runs commands if a condition is true
+- [test](test.md), which compares strings and numbers

@@ -30,5 +30,5 @@ The exit status is always 0.
 
 ## See Also
 
-- [man](help:man), which shows manual pages
-- [type](help:type), which shows how a name is interpreted
+- [man](man.md), which shows manual pages
+- [type](type.md), which shows how a name is interpreted

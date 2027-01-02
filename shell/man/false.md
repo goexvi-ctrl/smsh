@@ -24,4 +24,4 @@ The exit status is always 1.
 
 ## See Also
 
-- [true](help:true), which returns true
+- [true](true.md), which returns true

@@ -35,5 +35,5 @@ The exit status is 0, even if a name does not exist, or 2 if an option was inval
 
 ## See Also
 
-- [export](help:export), which exports variables
-- [local](help:local), which declares variables that exist only in a function
+- [export](export.md), which exports variables
+- [local](local.md), which declares variables that exist only in a function

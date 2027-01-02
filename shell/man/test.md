@@ -19,7 +19,7 @@ test expression
 | `a != b` | The strings are not equal |
 | `a \< b`, `a \> b` | `a` sorts before or after `b`, compared byte by byte. The backslash prevents a redirection |
 
-The `=` operator does not match patterns. Use [case](help:case) for that.
+The `=` operator does not match patterns. Use [case](case.md) for that.
 
 ## Numbers
 
@@ -79,6 +79,6 @@ Quote variables. If `answer` is empty, `[ $answer = yes ]` becomes `[ = yes ]`, 
 
 ## See Also
 
-- [if](help:if) and [while](help:while), which use a condition
-- [case](help:case), which compares a word with patterns
-- [grep](help:grep), which searches text for a pattern
+- [if](if.md) and [while](while.md), which use a condition
+- [case](case.md), which compares a word with patterns
+- [grep](grep.md), which searches text for a pattern

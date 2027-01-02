@@ -48,4 +48,4 @@ rm -- -x
 
 ## See Also
 
-- [rmdir](help:rmdir), which removes only empty directories
+- [rmdir](rmdir.md), which removes only empty directories

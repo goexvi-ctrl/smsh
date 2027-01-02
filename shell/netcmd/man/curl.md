@@ -67,7 +67,7 @@ curl -T notes.txt -u ann ftp://ftp.example.com/docs/
 | `-i`, `--include` | Includes the response headers in the output |
 | `-I`, `--head` | Requests and prints only the headers |
 | `-D file`, `--dump-header` | Writes the response headers to this file |
-| `-w format`, `--write-out` | Prints information after each transfer; see [Write-Out Variables](help:curl#write-out-variables) |
+| `-w format`, `--write-out` | Prints information after each transfer; see [Write-Out Variables](curl.md#write-out-variables) |
 | `-f`, `--fail` | Fails with status 22 on an HTTP error, without printing the response |
 | `--fail-with-body` | The same, but prints the response |
 | `-s`, `--silent` | Suppresses the progress meter and error messages |
@@ -116,7 +116,7 @@ For `-o`, `-D` and `-c`, the file `-` is standard output. `curl` refuses to prin
 
 Only HTTP Basic authentication is supported. The user name and password can also be part of the URL, as in `https://ann:secret@example.com/`.
 
-To preserve cookies between commands, use the same file with `-b` and `-c`. The command [cookies](help:cookies) lists its contents. Unless `-c` or `-b` with a file is given, cookies that a server sets are ignored, even during a redirect. `-b ''` enables them for a single command.
+To preserve cookies between commands, use the same file with `-b` and `-c`. The command [cookies](cookies.md) lists its contents. Unless `-c` or `-b` with a file is given, cookies that a server sets are ignored, even during a redirect. `-b ''` enables them for a single command.
 
 ## Connection Options
 
@@ -220,5 +220,5 @@ Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [wget](help:wget), which downloads files and retries automatically
-- [cookies](help:cookies), which lists the cookies in a file
+- [wget](wget.md), which downloads files and retries automatically
+- [cookies](cookies.md), which lists the cookies in a file

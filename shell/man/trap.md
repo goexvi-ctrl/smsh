@@ -37,5 +37,5 @@ The exit status is 0, or 2 if an option is given, as `trap` has no options.
 
 ## See Also
 
-- [mktemp](help:mktemp), which creates temporary files
-- [exit](help:exit), which terminates the shell
+- [mktemp](mktemp.md), which creates temporary files
+- [exit](exit.md), which terminates the shell

@@ -49,4 +49,4 @@ du | sort -rn | head
 
 ## See Also
 
-- [ls](help:ls), which prints the length of files with `-l`
+- [ls](ls.md), which prints the length of files with `-l`

@@ -39,4 +39,4 @@ tail -n +2 people.csv | sort
 
 ## See Also
 
-- [head](help:head), which prints the first lines
+- [head](head.md), which prints the first lines

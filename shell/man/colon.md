@@ -40,4 +40,4 @@ The exit status is 0, or 1 if a redirection fails.
 
 ## See Also
 
-- [true](help:true), which does the same
+- [true](true.md), which does the same

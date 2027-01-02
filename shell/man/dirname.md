@@ -31,4 +31,4 @@ cd "$(dirname "$0")"
 
 ## See Also
 
-- [basename](help:basename), which prints the last component of a path
+- [basename](basename.md), which prints the last component of a path

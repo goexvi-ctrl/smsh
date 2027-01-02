@@ -78,6 +78,8 @@ Main entry points:
     shell.RegisterClipboard(c)        the commands pbcopy and pbpaste, for iOS
     shell.RegisterOpener(o)           the command open, for iOS
     shell.RegisterManual(pages)       where man finds more manual pages
+    shell.ManualPage(name)            the Markdown of a manual page
+    shell.ManualPages()               the names of all manual pages
     netcmd.Register()                 the commands cookies, curl, ftp, telnet, wget
     netcmd.RegisterTelnet(dial)       telnet, with connections of your own
 
@@ -390,6 +392,18 @@ The pages are in a small part of Markdown, which [the page of
 `man`](shell/man/man.md#writing-a-page) describes.  `man` shows them a screen at a time if it
 writes to your `Terminal` and there is a command `more`, and otherwise prints them at once.
 `shell.UnregisterBuiltin("man")` takes the command away.
+
+An app that can show Markdown can show the pages itself.  `shell.ManualPage("grep")`
+returns the Markdown of the page that `man grep` prints, and `shell.ManualPages()` the
+names of all pages.  The pages of `addfolder`, `open`, `pbcopy` and `pbpaste` are there
+even if the app does not register these commands.
+
+A page links to another by its file, as in `[grep](grep.md#patterns)`, which also works on
+GitHub.  To follow the links in the app, treat each link without a scheme whose path ends
+in `.md` as one to a manual page.  Its name is the last component of the path without
+`.md`, as all pages share one set of names; ignore any directories.  The part after the
+`#` is the heading in lowercase, without markup and apostrophes, and with each run of other
+characters that are not letters or digits replaced by a `-`.
 
 The first line of a page is the name of the command and what it does, such as
 `# greet - say hello`.  Use the description that you give to `RegisterBuiltin`, as that is

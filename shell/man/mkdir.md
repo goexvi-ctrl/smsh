@@ -31,5 +31,5 @@ mkdir -p work/2027/january
 
 ## See Also
 
-- [rmdir](help:rmdir), which removes empty directories
-- [umask](help:umask), which sets the permissions of new files and directories
+- [rmdir](rmdir.md), which removes empty directories
+- [umask](umask.md), which sets the permissions of new files and directories

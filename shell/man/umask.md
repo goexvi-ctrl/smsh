@@ -36,4 +36,4 @@ The exit status is 0, or 1 if the mask is not an octal number.
 
 ## See Also
 
-- [chmod](help:chmod), which changes the permissions of existing files
+- [chmod](chmod.md), which changes the permissions of existing files

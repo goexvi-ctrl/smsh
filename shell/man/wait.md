@@ -40,4 +40,4 @@ wait
 
 ## See Also
 
-- [sleep](help:sleep), which waits for a number of seconds
+- [sleep](sleep.md), which waits for a number of seconds

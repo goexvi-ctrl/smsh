@@ -7,14 +7,14 @@ smsh [-efux] [-o name] [file [argument ...]]
 smsh [-efux] [-o name] -c commands [name [argument ...]]
 ```
 
-This page describes the program `smsh`, which is started from another shell. Within smsh, `smsh` is another name for the command [sh](help:sh).
+This page describes the program `smsh`, which is started from another shell. Within smsh, `smsh` is another name for the command [sh](sh.md).
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `-c commands` | Runs the commands in this argument. The next argument is `$0`, and the rest are the positional parameters. If combined with other options, `c` must be the last letter, as in `-ec` |
-| `-e`, `-f`, `-u`, `-x`, `-o name` | Set shell options, as described in [set](help:set) |
+| `-e`, `-f`, `-u`, `-x`, `-o name` | Set shell options, as described in [set](set.md) |
 | `-h`, `--help` | Prints a summary of the usage |
 
 ## Interactive Use
@@ -51,5 +51,5 @@ The exit status is that of the last command, or
 
 ## See Also
 
-- [help](help:help), which lists the commands
-- [man](help:man), which shows manual pages
+- [help](help.md), which lists the commands
+- [man](man.md), which shows manual pages

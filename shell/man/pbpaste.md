@@ -40,4 +40,4 @@ Only some apps have this command. `help` lists it if it is available. The progra
 
 ## See Also
 
-- [pbcopy](help:pbcopy), which copies text to the clipboard
+- [pbcopy](pbcopy.md), which copies text to the clipboard

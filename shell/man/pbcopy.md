@@ -44,4 +44,4 @@ Only some apps have this command. `help` lists it if it is available. The progra
 
 ## See Also
 
-- [pbpaste](help:pbpaste), which prints the clipboard
+- [pbpaste](pbpaste.md), which prints the clipboard

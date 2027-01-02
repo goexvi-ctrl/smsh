@@ -15,7 +15,7 @@ realpath notes.txt
 realpath ../work
 ```
 
-To test whether two paths refer to the same file, use `[ a -ef b ]`, described in [test](help:test).
+To test whether two paths refer to the same file, use `[ a -ef b ]`, described in [test](test.md).
 
 ## Exit Status
 
@@ -27,5 +27,5 @@ To test whether two paths refer to the same file, use `[ a -ef b ]`, described i
 
 ## See Also
 
-- [readlink](help:readlink), which prints the target of a symbolic link
-- [pwd](help:pwd), which prints the current directory
+- [readlink](readlink.md), which prints the target of a symbolic link
+- [pwd](pwd.md), which prints the current directory

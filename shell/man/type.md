@@ -34,5 +34,5 @@ The last line is an error message, and is written to standard error.
 
 ## See Also
 
-- [which](help:which), which prints only the path or the name
-- [command](help:command), which runs a command, ignoring aliases and functions
+- [which](which.md), which prints only the path or the name
+- [command](command.md), which runs a command, ignoring aliases and functions

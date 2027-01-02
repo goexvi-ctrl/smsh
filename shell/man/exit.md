@@ -30,6 +30,6 @@ Before the shell exits, it runs the commands of the `EXIT` trap. When the progra
 
 ## See Also
 
-- [return](help:return), which returns from a function
-- [trap](help:trap), which sets commands to run at exit
-- [wait](help:wait), which waits for background commands
+- [return](return.md), which returns from a function
+- [trap](trap.md), which sets commands to run at exit
+- [wait](wait.md), which waits for background commands
