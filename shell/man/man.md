@@ -1,24 +1,20 @@
 # man - display online manual pages
 
-`man` shows the manual page of a command. It reads the page, which is a Markdown file, and prints it as plain text that fits the width of the screen.
+`man` shows the manual page of a command, or of a reserved word such as `if`.
 
 ```
 man [-w columns] name ...
 ```
 
-Several pages are printed one after another, in the order of the names.
-
-On a terminal, `man` shows the text a screen at a time, as the command `more` does: Space goes on, `b` goes back, `/` searches, `h` lists the other keys and `q` quits. If the output goes to a file or a pipe, or the app that smsh runs in does not have the command `more`, `man` prints everything at once.
-
-> If there is no page for a command, `help` still has a line about it. Most commands also print a list of their options if you give them one that they do not have, as in `ls --options`.
+Several pages are shown one after another. In a terminal, `man` shows the text a screen at a time, like the command [more](help:more): Space moves forward, `b` moves back, `/` searches, `h` lists the other keys, and `q` quits. If the output is not a terminal, or the command `more` is not available, `man` writes the pages to standard output.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-w columns` | Makes the lines at most this long, instead of as long as the screen is wide. The number is from 1 to 1000000. |
+| `-w columns` | Sets the maximum line length, from 1 to 1000000. The default is the width of the screen, or 80 if that is unknown |
 
-Options come before the names.
+Options must precede the names. Lines are broken between words. The lines of examples are not broken, and can exceed the width.
 
 ## Examples
 
@@ -40,88 +36,99 @@ Search it for a word:
 man man | grep -i width
 ```
 
-## The Width
+## Files
 
-Without `-w`, the lines are as long as the screen is wide, also when the output goes to a file or a pipe. If smsh does not know how wide the screen is, they are at most 80 columns long.
+The page of a command is a file with the name of the command and the suffix `.md`, such as `man.md`. Most pages are part of smsh. The app that smsh runs in can provide others, which take precedence.
 
-`man` breaks lines between words, and a word only if it is longer than a whole line. It never breaks the lines of an example, so those can be longer than the width.
+These names share the page of another name:
 
-If you make the window wider or narrower while `more` shows a page, the text keeps the width it had. Quit and run `man` again.
+| Names | Page |
+|---|---|
+| `:` | `colon` |
+| `.` | `source` |
+| `[` | `test` |
+| `typeset` | `local` |
+| `then`, `elif`, `else`, `fi` | `if` |
+| `do`, `done` | `for` |
+| `until` | `while` |
+| `esac` | `case` |
 
-## Where the Pages Are
-
-The page of a command is a file with the name of the command and `.md`, such as `man.md`. The page of `:` is in `colon.md`. Some commands share a page: `[` has that of `test`, `typeset` that of `local`, and the command `.` that of `source`. Some pages are part of smsh. The app that smsh runs in can have a directory with more of them. If both have a page for a command, `man` shows that of the app.
-
-A name with a slash in it is the path of a file, wherever that is. So `man ./greet.md` shows a page that is in the current directory.
+A name that contains a slash is the path of a file: `man ./greet.md` shows a page in the current directory.
 
 ## Writing a Page
 
-A page is a text file in UTF-8, in a small part of Markdown. To add one for a command `greet`:
+A page is a UTF-8 text file in a subset of Markdown. To add a page for a command `greet`:
 
-1. Write it in a file `greet.md`.
-2. Look at it with `man ./greet.md`, and with `man -w 40 ./greet.md` for a narrow screen.
-3. Put the file in the directory from which the app takes its pages. The README of smsh says how the app names that directory.
+1. Write the page in a file `greet.md`.
+2. Check it with `man ./greet.md`, and with `man -w 40 ./greet.md` for a narrow screen.
+3. Put the file into the directory from which the app reads its pages. The README of smsh describes how the app specifies that directory.
 
-This is such a page:
+An example of a page:
 
 ```
 # greet - say hello
 
-`greet` says hello. It is *not* for **cats**.
+`greet` prints a greeting. It is *not* for **cats**.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-n name` | Says hello to that name |
-| `-a \| -b` | Chooses a greeting |
+| `-n name` | Greets this person |
+| `-a \| -b` | Selects a greeting |
 
-> Without a name, `greet` says hello to everyone.
+> Without a name, `greet` greets everyone.
 
 ## See Also
 
-- [man](help:man), for reading pages
-- [Go](https://go.dev), which `greet` is written in
+- [man](help:man), which shows manual pages
+- [Go](https://go.dev), in which `greet` is written
 ```
 
-Keep the first line shorter than 80 characters. What it says the command does should be what `help` says, which has its descriptions from the program and not from the pages.
+The first line should be shorter than 80 characters, and contain the same description that `help` prints.
 
-`man` looks at each line by itself. How it starts, after any spaces, decides what it is:
+The characters at the start of a line, after any spaces, determine its type:
 
-| Line starts with | What it is |
+| Line starts with | Type |
 |---|---|
-| `#` and a space | The title, which is the first line of the page: the name of the command, a dash with a space on each side, and what the command does |
-| `##` or `###`, and a space | A heading, or a smaller one |
-| `-` or `*`, and a space | An item of a list |
-| a number, a full stop and a space | An item with that number |
-| `>` | A note, printed with a line at its left |
-| `\|` | A row of a table; the first one is the header, with a row such as `\|---\|---\|` under it |
-| three backticks | The start or the end of an example, in which everything stays as it is |
-| nothing | The end of what came before |
-| anything else | More of the paragraph, item or note before it, or a new paragraph. After a row of a table it is another row, so leave a blank line after a table |
+| `#` and a space | The title, on the first line of the page: the name, a hyphen surrounded by spaces, and a description |
+| `##` or `###`, and a space | A heading or subheading |
+| `-` or `*`, and a space | A list item |
+| a number, a period, and a space | A numbered list item |
+| `>` | A note, which is printed with a line at its left |
+| `\|` | A table row. The first row is the header, and is followed by a row such as `\|---\|---\|` |
+| three backquotes | The start or end of an example, which is printed literally |
+| nothing | The end of the preceding element |
+| anything else | A continuation of the preceding paragraph, item, or note, or a new paragraph. After a table, it is another row unless an empty line precedes it |
 
-An item, a note or a cell of a table holds one paragraph, and nothing else. A list inside a list is printed as one list.
+A list item, a note, or a table cell contains a single paragraph. Nested lists are not supported.
 
-In the text, these have a meaning:
+Within text, this markup is recognized:
 
-| Written | Printed |
+| Markup | Printed as |
 |---|---|
-| `**bold**`, `*italic*`, `` `code` `` | The word, like the rest of the text |
-| `[the editor](help:vi)` | the editor (man vi) |
+| `**bold**`, `*italic*`, `` `code` `` | The text without the markup |
+| `[the editor](help:vi)` | the editor (man vi), or only the text if it is the name of the page |
 | `[Go](https://go.dev)` | Go (https://go.dev) |
-| `\*` | The punctuation mark after the backslash, as it is |
+| `<https://go.dev>` | The address |
+| `&lt;` | The character that the HTML entity represents |
+| `\*` | The punctuation character after the backslash |
 
-`_` works like `*`, `<https://go.dev>` prints the address, and `&lt;` the character that it stands for in HTML. If the text of a link is the name of the page, nothing comes after it.
+`_` has the same meaning as `*`.
 
-Put commands, file names and anything with `*`, `_`, `<`, `&` or a backslash in it between backticks. What is there is printed as it is, with two exceptions: a tab becomes a space, and in a table a `|` needs a backslash before it there too.
+Enclose commands, file names, and any text that contains `*`, `_`, `<`, `&` or a backslash in backquotes. Code is printed literally, except that a tab becomes a space, and that a `|` in a table must be preceded by a backslash.
 
-`man` does not report a mistake in a page. What it does not know, such as the tags of HTML, it prints as it stands.
+Other Markdown, such as HTML tags, is printed as it is. `man` does not report errors in a page.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All pages were shown |
-| 1 | There was no page for a name, or a file could not be read, and only the other pages were shown; or the output could not be written |
-| 2 | The options were wrong, or there was no name |
-| 130 | `man` was interrupted |
+| 0 | Success |
+| 1 | A page was not found or could not be read, or the output could not be written. The other pages are still shown |
+| 2 | An option was invalid, or no name was given |
+| 130 | Interrupted by `^C` |
+
+## See Also
+
+- [help](help:help), which lists the builtin commands

@@ -1,31 +1,34 @@
 # smsh - run a shell script from stdin, -c, or a file
 
-`smsh` is a shell in the style of ksh, all of whose commands are built in. It never starts another program.
+`smsh` is a command interpreter similar to ksh, in which all commands are builtin. It runs a script from a file, the argument of `-c`, or standard input, or reads commands interactively from a terminal. It does not run external programs.
 
 ```
 smsh [-efux] [-o name] [file [argument ...]]
 smsh [-efux] [-o name] -c commands [name [argument ...]]
 ```
 
-Within the shell, the command `smsh` is another name of `sh`. [Its page](help:sh) has the details. The rest of this page is about the program `smsh`, which you start from another shell.
+This page describes the program `smsh`, which is started from another shell. Within smsh, `smsh` is another name for the command [sh](help:sh).
 
-With a file, or with `-c`, it runs that and ends. Without either, it reads commands from standard input. If that is a terminal, it prints a prompt and runs each line as you type it.
-
-## Options of the Program
+## Options
 
 | Option | What it does |
 |---|---|
-| `-c commands` | Runs these commands. The argument after them is `$0`, and the rest are `$1`, `$2` and so on. In one word with other options the `c` is the last letter, as in `-ec` |
-| `-e`, `-f`, `-u`, `-x`, `-o name` | Turn on options of the shell, as [set](help:set) does |
-| `-h`, `--help` | Prints a short help, and ends |
+| `-c commands` | Runs the commands in this argument. The next argument is `$0`, and the rest are the positional parameters. If combined with other options, `c` must be the last letter, as in `-ec` |
+| `-e`, `-f`, `-u`, `-x`, `-o name` | Set shell options, as described in [set](help:set) |
+| `-h`, `--help` | Prints a summary of the usage |
 
-## At the Terminal
+## Interactive Use
 
-First it runs the commands in the file `.smshrc` in your home directory, if there is one. That is the place for `PATH`, `PS1`, functions and aliases. An `exit` in it ends only the file.
+An interactive shell first runs the commands in `.smshrc` in the home directory, if that file exists. Use it to set `PATH` and `PS1`, and to define functions and aliases. An `exit` in it terminates only the processing of the file.
 
-The prompt is `PS1`, which is `smsh$` and a space at first. When a line leaves something open, such as a quotation mark or an `if` without its `fi`, the prompt is `PS2` until that is closed. Both are printed as they are, so the `\w` of bash does not work in them.
+| Variable | Meaning |
+|---|---|
+| `PS1` | The prompt. The default is `smsh$` and a space |
+| `PS2` | The prompt for the continuation of an incomplete command |
 
-`^C` stops the command that is running, or drops the line that you are typing. `exit` or `^D` ends the shell. There is no history of commands.
+Prompts are printed literally: the escapes of bash, such as `\w`, are not supported.
+
+`^C` interrupts the current command or discards the current line. `exit` or `^D` exits the shell. There is no command history.
 
 ## Examples
 
@@ -37,16 +40,16 @@ smsh report.sh Ann
 
 ## Exit Status
 
-The status is that of the last command, or
+The exit status is that of the last command, or
 
 | Status | Meaning |
 |---|---|
-| 1 | There is no such option, or the value of one is missing |
-| 2 | The script is not valid, or there is no option with the name after `-o` |
-| 127 | The file could not be read, or the last command does not exist |
-| 130 | `^C` ended the script. The ksh of macOS shows 258 |
+| 1 | An option was invalid, or its value is missing |
+| 2 | The script contains a syntax error, or the name after `-o` is unknown |
+| 127 | The file could not be read, or the last command was not found |
+| 130 | Interrupted by `^C` |
 
 ## See Also
 
 - [help](help:help), which lists the commands
-- [man](help:man), which shows the page of a command
+- [man](help:man), which shows manual pages

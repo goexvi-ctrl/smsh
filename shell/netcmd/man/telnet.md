@@ -1,31 +1,35 @@
 # telnet - connect to a port of another computer
 
-`telnet` connects to another computer. It sends what you type, and prints what comes back.
+`telnet` opens a TCP connection to a host, sends standard input to it, and writes the data received to standard output. It supports the TELNET protocol.
 
 ```
 telnet host [port]
 ```
 
-Without a port, it is 23, that of a telnet server. The port is a number, or the name of a service such as `smtp`. There are no options.
+The port is a number or the name of a service, such as `smtp`. The default is 23, the TELNET port. There are no options.
 
-> Nothing is encrypted, and neither is a password.
+> The connection is not encrypted. Anyone on the network path can read the data, including passwords.
 
-## Typing
+## Interactive Use
 
-At first you edit a line as at the prompt of the shell, and Return sends it, with a carriage return and a new line at its end. In this way `telnet` can talk to any server that reads lines of text.
+Initially, `telnet` is in line mode: each line can be edited, and is sent when Return is pressed, terminated by a carriage return and a newline. This works with any server for a text protocol. In this mode, `^C` exits `telnet`, and `^D` signals the end of the input to the server.
 
-Most telnet servers ask to show what you type themselves. Then each key is sent at once, and `^C` and `^D` go to the other side too. Some servers only hide a password: then you still edit a line, but do not see it. While you edit lines here, `^C` ends `telnet`, and `^D` tells the other side that nothing more will come.
+If a server requests character mode, as most TELNET servers do, each key is sent immediately, including `^C` and `^D`, and the server echoes the text. If a server only disables echo, for a password, the line can still be edited but is not shown.
 
-`^]` drops a line that you have begun and prints the prompt `telnet>`, where you can type:
+`^]` discards the current line and shows the prompt `telnet>`, which accepts these commands:
 
 | Command | What it does |
 |---|---|
-| `quit`, `close`, `exit` or `^D` | Ends the connection |
+| `quit`, `close`, `exit` or `^D` | Closes the connection |
 | `send brk` | Sends a break, for a serial console |
-| `send ayt` | Asks the server "are you there" |
+| `send ayt` | Sends "are you there", to test the connection |
 | `send ip` | Sends an interrupt |
 | `send escape` | Sends a `^]` |
-| Return | Goes back to the connection |
+| Return | Returns to the connection |
+
+## Input From a File or Pipe
+
+If standard input is not a terminal, `telnet` sends it, and inserts a carriage return before each newline that does not have one. After the end of the input, it waits until no data was received for a second, and then signals the end to the server. It continues to print the data received until the server closes the connection.
 
 ## Examples
 
@@ -34,27 +38,27 @@ telnet router
 telnet 192.168.1.20 2323
 ```
 
-Ask a web server by hand:
+Send a request to a web server:
 
 ```
 printf 'HEAD / HTTP/1.0\n\n' | telnet example.com 80
 ```
 
-When the input is a pipe or a file, `telnet` sends it, with a carriage return before each new line that has none, waits until nothing has come back for a second, tells the other side that this was all, and goes on printing until that closes the connection.
-
-`telnet` sends neither your name nor any variable, except the type and the size of the terminal if the server asks for them.
+`telnet` does not send the user name or environment variables. It sends the terminal type and the size of the window if the server requests them.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
 | 0 | The connection was closed, by either side |
-| 1 | There was no connection, or it was lost |
-| 2 | There was no host, or the port was wrong, or there was an option or too many arguments |
-| 130 | `^C` ended it |
+| 1 | The connection could not be opened, or was lost |
+| 2 | The host is missing, the port is invalid, an option was given, or there were too many arguments |
+| 130 | Interrupted by `^C` |
 
-Some apps do not have this command. `help` lists it if it is there.
+## Availability
+
+Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), for web and FTP servers
+- [curl](help:curl), which transfers files from web and FTP servers

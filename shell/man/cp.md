@@ -1,22 +1,24 @@
 # cp - copy files
 
-`cp` copies a file, or several into a directory.
+`cp` copies a file to another file, or copies one or more files into a directory.
 
 ```
 cp [-fRr] file target
 cp [-fRr] file ... directory
 ```
 
-If the target is a directory, the copies go into it, with the same names. Otherwise the target is the name of the copy. A file that is there with that name is overwritten without a question.
+If the target is a directory, the copies are created in it with the same names. Otherwise, the target is the name of the copy.
+
+> An existing file is overwritten without confirmation.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-r`, `-R` | Copies directories, with everything in them except pipes, sockets and devices |
-| `-f` | Changes nothing. It is there for scripts that use it |
+| `-r`, `-R` | Copies directories and their contents, except pipes, sockets, and devices |
+| `-f` | Ignored; accepted for compatibility |
 
-There is no `-p`: the copy gets the time at which it was made. It has the permissions of the original if it is a new file, without those that `umask` takes away, and keeps its own if it was there before.
+There is no `-p`. The modification time of a copy is the time at which it was made. A new file gets the permissions of the original, restricted by the `umask`. An existing file keeps its permissions.
 
 ## Examples
 
@@ -26,26 +28,24 @@ cp *.txt ~/texts
 cp -r project backup
 ```
 
-The last one makes a directory `backup` with the same content. If `backup` exists, the copy is `backup/project`, also if you write `project/`. To copy only what is in `project`, write `cp -r project/. backup`.
-
-With `-r`, `cp` also creates the directories above the copy of a directory if they are missing.
+If `backup` does not exist, the last command creates it as a copy of `project`. If it does, the copy is `backup/project`, even if the argument is `project/`. To copy only the contents of `project`, use `cp -r project/. backup`.
 
 ## Symbolic Links
 
-Without `-r`, `cp` copies the file that a symbolic link leads to. With `-r`, it copies links as links, both those in a directory and those that you name. With a slash after the name, as in `cp -r link/ copy`, it copies the directory that the link leads to.
+Without `-r`, `cp` copies the target of a symbolic link. With `-r`, it copies the links themselves. `cp -r link/ copy`, with a slash after the name, copies the directory that the link points to.
 
-If the target is a link to a file, `cp` overwrites that file, and the link stays.
+If the target is a symbolic link to a file, `cp` overwrites the file and keeps the link.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | Everything was copied |
-| 1 | Something could not be copied, for instance a directory without `-r`, a pipe with `-r`, or a file onto itself; the rest was copied |
-| 2 | The options were wrong |
-| 130 | `^C` ended it, and the file that was being copied is incomplete |
+| 0 | Success |
+| 1 | A file could not be copied, such as a directory without `-r`. The others are still copied |
+| 2 | An option was invalid |
+| 130 | Interrupted by `^C`. The file that was being copied is incomplete |
 
 ## See Also
 
-- [mv](help:mv), which moves a file instead
-- [ln](help:ln), which gives a file a second name
+- [mv](help:mv), which moves files
+- [ln](help:ln), which creates links

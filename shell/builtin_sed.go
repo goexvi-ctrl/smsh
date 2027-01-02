@@ -13,7 +13,7 @@ import (
 )
 
 func init() {
-	reg("sed", "edit lines by a script", biSed)
+	reg("sed", "edit text with a script", biSed)
 }
 
 // biSed is a subset of POSIX sed. Where macOS and GNU differ it does what

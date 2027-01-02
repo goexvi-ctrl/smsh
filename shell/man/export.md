@@ -1,23 +1,23 @@
 # export - export variables to the environment
 
-`export` passes variables on to the scripts that are run with `sh`. A variable that is not exported is known only to this shell.
+`export` marks variables for export to the environment of scripts run with `sh`. Other variables are visible only in the current shell.
 
 ```
 export name[=value] ...
 export [-p]
 ```
 
-With a `=`, the variable gets this value too. A name that has no value gets an empty one. A variable stays exported when its value changes later, until `unset` removes it.
+With `=value`, `export` also sets the variable. An unset variable is set to the empty string. A variable remains exported until `unset` removes it.
 
-A script run by its name, without `sh`, runs in this shell, and sees all variables, exported or not.
+A script run by name runs in the current shell, and has access to all variables, exported or not.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-p` | Lists the exported variables, as commands that would set them again. `export` alone does the same. Names after it are ignored |
+| `-p` | Prints the exported variables, in the form of `export` commands. This is also the default without arguments |
 
-There is no `-n` to take the mark away again.
+The option `-n` is not supported.
 
 ## Examples
 
@@ -26,7 +26,7 @@ export EDITOR=vi
 export PATH="$HOME/tools:$PATH"
 ```
 
-Pass a variable on to one command only:
+Export a variable to a single command:
 
 ```
 LANG=C sh report.sh
@@ -36,12 +36,12 @@ LANG=C sh report.sh
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A name is not valid; the others were exported |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A name is invalid. The other variables are still exported |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [env](help:env), which lists them without the `export`
+- [env](help:env), which prints the environment or runs a command in a changed one
 - [set](help:set), which lists all variables
-- [unset](help:unset), which removes one
+- [unset](help:unset), which removes variables

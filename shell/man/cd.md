@@ -1,19 +1,19 @@
 # cd - change the working directory
 
-`cd` changes the current directory, in which commands look for files whose names do not start with a `/`.
+`cd` changes the current directory.
 
 ```
 cd [-LP] [directory]
 ```
 
-Without a directory, `cd` goes to your home directory, which is the value of `HOME`. `cd -` goes back to where you were before the last `cd`, and prints the name of that directory.
+Without a directory, `cd` changes to the home directory, `$HOME`. `cd -` changes to the previous directory, `$OLDPWD`, and prints its name.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-P` | Takes `..` for the directory that is really above, and gives the new directory its name without symbolic links |
-| `-L` | Takes `..` for the way back through a symbolic link, as `cd` does without an option; if both are given, `-P` counts |
+| `-L` | Resolves `..` logically: a symbolic link that was followed counts as a directory. This is the default |
+| `-P` | Resolves `..` physically, and sets `PWD` to a path without symbolic links. `-P` overrides `-L` |
 
 ## Examples
 
@@ -24,7 +24,7 @@ cd -
 cd "My Notes"
 ```
 
-Go somewhere for a few commands only:
+Change the directory for a few commands only:
 
 ```
 (cd /tmp && ls)
@@ -32,31 +32,31 @@ Go somewhere for a few commands only:
 
 ## Symbolic Links
 
-`cd` remembers the symbolic links that it went through. If `near` is a link to `far/away`, then after `cd near` the name of the directory ends in `near`, and `cd ..` goes to the directory that has the link in it.
+If `near` is a symbolic link to `far/away`, then after `cd near` the current directory is shown as `near`, and `cd ..` returns to the directory that contains the link.
 
-Other commands do not know of that, and take `..` for the directory that is really above: there, `ls ..` lists `far`.
+Other commands resolve `..` physically: in the same place, `ls ..` lists `far`.
 
 ## Variables
 
 | Variable | Value |
 |---|---|
-| `HOME` | Where `cd` goes without a directory |
+| `HOME` | The home directory |
 | `PWD` | The current directory, set by `cd` |
-| `OLDPWD` | The one before, set by `cd` and used by `cd -` |
+| `OLDPWD` | The previous directory, set by `cd` |
 
-`CDPATH`, which other shells have, means nothing here.
+`CDPATH` is not supported.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The directory was changed |
-| 1 | There is no such directory, or it cannot be entered, or `HOME` or `OLDPWD` is needed and not set; the directory stays as it was |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The directory does not exist or cannot be entered, or `HOME` or `OLDPWD` is required and not set. The current directory is not changed |
+| 2 | An option was invalid |
 
-`cd` ignores what follows the directory. So `cd My Notes`, without quotes, looks for a directory `My`.
+Additional arguments are ignored, so `cd My Notes` without quotation marks changes to a directory `My`.
 
 ## See Also
 
 - [pwd](help:pwd), which prints the current directory
-- [realpath](help:realpath), which prints a name without symbolic links
+- [realpath](help:realpath), which resolves symbolic links

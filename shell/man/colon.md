@@ -1,34 +1,34 @@
 # : - null command
 
-`:` does nothing, and succeeds.
+`:` ignores its arguments and returns true, which is a status of 0.
 
 ```
 : [argument ...]
 ```
 
-The shell expands the arguments before `:` ignores them, and that is mostly what it is used for. Redirections take place too.
+The shell still expands the arguments and performs any redirections. `:` is mostly used for these side effects.
 
 ## Examples
 
-Repeat something until `^C` stops it:
+Loop until interrupted by `^C`:
 
 ```
 while :; do date; sleep 1; done
 ```
 
-Give a variable a value, unless it has one that is not empty:
+Set a variable to a default value if it is unset or empty:
 
 ```
 : ${EDITOR:=vi}
 ```
 
-Create an empty file, or empty one that is there:
+Create an empty file, or truncate an existing one:
 
 ```
 : >notes.txt
 ```
 
-Do nothing where the shell wants a command:
+Provide a command where the syntax requires one:
 
 ```
 if grep -q milk list; then :; else echo milk >>list; fi
@@ -36,7 +36,7 @@ if grep -q milk list; then :; else echo milk >>list; fi
 
 ## Exit Status
 
-It is 0. If a redirection fails, `:` does not run, and the status is 1. If the expansion of an argument fails, as `: ${1:?no file}` does without an argument, a script ends with status 1.
+The exit status is 0, or 1 if a redirection fails.
 
 ## See Also
 

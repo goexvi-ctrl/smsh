@@ -1,24 +1,24 @@
-# du - show the disk use of directories
+# du - show disk usage
 
-`du` prints how much room each directory takes, with all that is in it.
+`du` prints the disk usage of each directory and its contents, in kilobytes.
 
 ```
 du [-hks] [path ...]
 ```
 
-Without a path, `du` starts at the current directory. Each line has a size in KB and the name of a directory, the inner ones first, so that the last line is the whole. Of a path that is a file, it prints the size of that.
+Without a path, `du` starts at the current directory. Subdirectories are listed before the directory that contains them, so the last line is the total. For a path that is a file, `du` prints the disk usage of the file.
 
-`du` does not follow symbolic links, not even one that you name. With a slash after the name, as in `du -sh link/`, it counts the directory that the link leads to.
+Symbolic links are not followed. To measure the directory that a link points to, add a slash, as in `du -sh link/`.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-s` | Prints only one line for each path |
+| `-s` | Prints only a total for each path |
 | `-h` | Prints sizes with a unit, such as `1.5M` |
-| `-k` | Changes nothing, as sizes are in KB in any case |
+| `-k` | Prints sizes in kilobytes, which is the default. `-h` overrides `-k` |
 
-A KB is 1024 bytes. Sizes are the room on the disk, which is mostly a little more than the length of the files. A file with several names counts once, and gets no second line if you give two of them.
+A kilobyte is 1024 bytes. Sizes are the disk space allocated, which usually differs from the length of the files. A file with several hard links is counted once.
 
 ## Examples
 
@@ -26,23 +26,27 @@ A KB is 1024 bytes. Sizes are the room on the disk, which is mostly a little mor
 du -sh ~/Documents
 ```
 
-Find out what takes the most room here:
+List the largest files and directories in the current directory:
 
 ```
 du -sk * | sort -rn | head
 ```
 
-The `*` leaves out hidden files and directories. `du | sort -rn | head` shows the largest directories at all levels, the hidden ones too.
+List the largest directories at any depth, including hidden ones:
+
+```
+du | sort -rn | head
+```
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | Something could not be read, and the rest was counted |
-| 2 | The options were wrong |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | A file or directory could not be read. The rest is still counted |
+| 2 | An option was invalid |
+| 130 | Interrupted by `^C` |
 
 ## See Also
 
-- [ls](help:ls), of which `ls -l` prints the length of each file
+- [ls](help:ls), which prints the length of files with `-l`

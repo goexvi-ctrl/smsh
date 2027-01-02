@@ -1,16 +1,18 @@
 # env - print exported variables or run a command with them
 
-`env` prints the exported variables, or runs a command for which some of them are different.
+`env` prints the exported variables, or runs a command with additional or changed variables.
 
 ```
 env [name=value ...] [command [argument ...]]
 ```
 
-Without a command, `env` prints a line `name=value` for each variable, sorted by name, with those of its arguments.
+Without a command, `env` prints the exported variables and those in its arguments, one `name=value` on each line, sorted by name.
 
-The command is a builtin command or a script along `PATH`, and not a function or an alias. The variables have the new values only while it runs. The command runs in this shell, so other variables that a script sets stay, and so does the directory it changes to. To keep a script from doing that, write `env name=value sh file`.
+The command is a builtin command or a script in the directories in `PATH`. Functions and aliases are ignored. The variables have the given values only while the command runs.
 
-There are no options, such as the `-i` of other systems.
+The command runs in the current shell, so a script can change other variables and the current directory. To prevent that, use `env name=value sh file`.
+
+There are no options; `-i` is not supported.
 
 ## Examples
 
@@ -20,7 +22,7 @@ env | grep '^PATH='
 env GREETING=hello sh -c 'echo "$GREETING"'
 ```
 
-In the shell, the word `env` is not needed for that:
+The shell can set variables for a command without `env`:
 
 ```
 GREETING=hello sh -c 'echo "$GREETING"'
@@ -28,13 +30,13 @@ GREETING=hello sh -c 'echo "$GREETING"'
 
 ## Exit Status
 
-The status is that of the command, or
+The exit status is that of the command, or
 
 | Status | Meaning |
 |---|---|
-| 0 | There was no command, and the variables were printed |
-| 126 | There is a file with the name, but it is not a script |
-| 127 | There is no such command |
+| 0 | No command was given |
+| 126 | A file with the name of the command was found, but it is not a script |
+| 127 | The command was not found |
 
 ## See Also
 

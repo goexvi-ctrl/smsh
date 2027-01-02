@@ -26,7 +26,7 @@ const clipboardLimit = 16 << 20
 // there are no such commands. Like RegisterBuiltin it is for all shells, and to be
 // called before starting any.
 func RegisterClipboard(c Clipboard) {
-	reg("pbcopy", "put standard input on the clipboard", func(s *Shell, sio *IO, args []string) int {
+	reg("pbcopy", "copy standard input to the clipboard", func(s *Shell, sio *IO, args []string) int {
 		if !noArguments("pbcopy", args, sio) {
 			return 2
 		}

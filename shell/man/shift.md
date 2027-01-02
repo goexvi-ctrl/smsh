@@ -1,16 +1,16 @@
 # shift - shift positional parameters
 
-`shift` drops the first arguments of the script or function: `$2` becomes `$1`, `$3` becomes `$2`, and so on.
+`shift` removes the first positional parameter and renumbers the others: `$2` becomes `$1`, `$3` becomes `$2`, and so on.
 
 ```
 shift [n]
 ```
 
-Without a number it drops one. `$#`, the number of arguments, gets smaller by as many.
+With a number, `shift` removes the first `n` parameters. `$#` decreases by the same number.
 
 ## Examples
 
-Go through the arguments one at a time:
+Process the arguments one at a time:
 
 ```
 while [ $# -gt 0 ]; do
@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
 done
 ```
 
-Drop the options that `getopts` has read:
+Remove the options that `getopts` has parsed:
 
 ```
 shift $((OPTIND - 1))
@@ -27,9 +27,12 @@ shift $((OPTIND - 1))
 
 ## Exit Status
 
-It is 0. If there are fewer arguments than `n`, or `n` is not a number from 0 on, `shift` prints an error, drops nothing, and the status is 1.
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | `n` is invalid or greater than `$#`. No parameters are removed |
 
 ## See Also
 
-- [getopts](help:getopts), which reads options
-- [set](help:set), which replaces the arguments
+- [getopts](help:getopts), which parses options
+- [set](help:set), which replaces the positional parameters

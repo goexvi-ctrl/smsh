@@ -1,22 +1,22 @@
 # unexpand - change spaces to tabs
 
-`unexpand` prints files with tabs in the place of spaces at the start of the lines, and the text looks the same.
+`unexpand` reads the named files, or standard input if no files are named, and writes their contents to standard output, with the leading spaces of each line converted to tabs.
 
 ```
 unexpand [-a] [-t list] [file ...]
 ```
 
-Without a file, or for a file named `-`, `unexpand` reads standard input.
+A file named `-` is standard input.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-a` | Changes spaces in the whole line, and not only at its start. A single space between words stays |
-| `-t width` | Takes tab stops to be this far apart, instead of 8 columns |
-| `-t list` | Takes the tab stops to be at these columns, such as `-t 5,10,20` |
+| `-a` | Converts spaces in the whole line, not only leading ones. A single space is not converted |
+| `-t width` | Sets a tab stop every `width` columns, and implies `-a`. The default is 8 |
+| `-t list` | Sets tab stops at these columns, such as `-t 5,10,20`, and implies `-a` |
 
-`-t` does what `-a` does too, so it also puts tabs between words, and into the strings of a program. No option changes only the start of the lines with another width than 8. Unlike with `expand`, there is no short form such as `-4`.
+Because `-t` implies `-a`, it also converts spaces within strings in source code. The short form `-4` of `expand` is not supported.
 
 ## Examples
 
@@ -29,10 +29,10 @@ unexpand -t 4 list.txt
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be read, and the others were printed; or the output could not be written |
-| 2 | The options or a tab stop were wrong |
+| 0 | Success |
+| 1 | A file could not be read, or the output could not be written. The other files are still converted |
+| 2 | An option or a tab stop was invalid |
 
 ## See Also
 
-- [expand](help:expand), which does the reverse
+- [expand](help:expand), which converts tabs to spaces

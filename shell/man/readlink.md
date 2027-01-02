@@ -1,6 +1,6 @@
-# readlink - print where a symbolic link leads
+# readlink - print the target of a symbolic link
 
-`readlink` prints the target of a symbolic link, as it is stored in the link.
+`readlink` prints the target of each symbolic link, as stored in the link.
 
 ```
 readlink [-fn] file ...
@@ -10,8 +10,8 @@ readlink [-fn] file ...
 
 | Option | What it does |
 |---|---|
-| `-f` | Follows all links, and prints the absolute name of the file at the end. The file need not be a link, and its last part need not exist |
-| `-n` | Leaves out the new line at the end |
+| `-f` | Resolves all symbolic links in the path, and prints the absolute path of the result. The file does not need to be a link, and its last component does not need to exist |
+| `-n` | Omits the trailing newline |
 
 ## Examples
 
@@ -21,21 +21,21 @@ readlink link
 readlink -f link
 ```
 
-Tell a link from a file:
+Test whether a file is a symbolic link:
 
 ```
-if readlink notes.txt >/dev/null; then echo "it is a link"; fi
+if [ -L notes.txt ]; then echo "it is a link"; fi
 ```
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All were printed |
-| 1 | Without `-f`, a file is not a symbolic link or does not exist, for which there is no message. With `-f`, its directory does not exist, or links lead round in a circle. The others were printed. Also if no file was given |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A file is not a symbolic link or does not exist, or, with `-f`, the path could not be resolved. Without `-f`, no message is printed. The others are still processed |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [realpath](help:realpath), which prints the name without any links
+- [realpath](help:realpath), which prints the absolute path of an existing file
 - [ln](help:ln), which creates links

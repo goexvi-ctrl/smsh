@@ -1,27 +1,27 @@
 # umask - set the file creation mask
 
-`umask` says which permissions new files and directories do not get.
+`umask` sets or prints the file creation mask, which specifies the permissions that new files and directories do not get.
 
 ```
 umask [mask]
 ```
 
-Without a mask, it prints the one that is set, such as `0022`.
+Without an argument, `umask` prints the current mask, such as `0022`.
 
-The mask is an octal number with a digit each for the owner, the group and all others. In each digit, 4 is for reading, 2 for writing and 1 for executing. A new file gets the permissions 666 without those of the mask, and a new directory 777 without them. Files that exist are left alone.
+The mask is an octal number with one digit each for the owner, the group, and others. Each digit is the sum of 4 (read), 2 (write), and 1 (execute). These permissions are removed from the default mode, which is 666 for a file and 777 for a directory. Existing files are not affected.
 
-| Mask | Who can use new files |
+| Mask | Permissions of a new file |
 |---|---|
-| `022` | You can read and write them, and all others only read them |
-| `077` | Only you can use them |
+| `022` | The owner can read and write; the group and others can read |
+| `077` | Only the owner can read and write |
 
-Forms such as `u=rwx`, and the option `-S`, do not exist here.
+Symbolic masks such as `u=rwx`, and the option `-S`, are not supported.
 
-> The mask belongs to the whole process. One that is set in `( )` or in a script stays after it, and an app that has several shells has one mask for all of them.
+> The mask applies to the whole process. A mask set in a subshell or a script remains in effect afterward, and is shared by all shells in the same app.
 
 ## Examples
 
-Create a file that only you can read:
+Create a file that only its owner can read:
 
 ```
 old=$(umask)
@@ -32,8 +32,8 @@ umask $old
 
 ## Exit Status
 
-It is 0, and 1 if the mask is not an octal number.
+The exit status is 0, or 1 if the mask is not an octal number.
 
 ## See Also
 
-- [chmod](help:chmod), which changes files that exist
+- [chmod](help:chmod), which changes the permissions of existing files

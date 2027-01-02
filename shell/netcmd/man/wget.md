@@ -1,73 +1,74 @@
 # wget - download files
 
-`wget` downloads files, each into a file with the name at the end of its URL.
+`wget` downloads files with HTTP, HTTPS, or FTP. Each file is saved in the current directory under the last component of its URL.
 
 ```
 wget [option ...] url ...
 ```
 
-If there is a file with the name, it stays, and the new one is `name.1`, or `name.2` and so on. Only `-O`, `-N` and `-c` change a file that is there. If the URL has no name at its end, the name is `index.html`. A query in the URL, such as `?page=2`, is part of the name. The file gets the time that it has on the server, if the server tells it.
+If the URL has no file name, the name is `index.html`. A query such as `?page=2` is part of the name. An existing file is not overwritten: a number is appended to the name of the new file, as in `notes.txt.1`, unless `-O`, `-N`, `-c` or `-nc` is given. The modification time of the file is set to that of the remote file, if the server provides it.
 
-`wget` follows redirections; the name is still that of the URL you gave. If the connection breaks, or nothing comes for too long, `wget` tries again, and goes on where it was if the server can do that. It does not try again if the host is not found or refuses the connection, or after an answer such as 404 or 503.
+`wget` follows redirects, but names the file after the URL given. If a connection is lost or times out, it retries, and resumes the download if the server supports that. It does not retry if the host is not found, the connection is refused, or the server returns an HTTP error.
 
-A URL starts with `https://`, `http://` or `ftp://`. Without one of these, `wget` takes `ftp://` if the name of the host begins with `ftp.`, and otherwise `http://`. Put a URL with a `?` or an `&` in quotation marks. Options can stand before and after the URLs.
+If a URL has no scheme, `wget` uses `ftp://` if the host name starts with `ftp.`, and otherwise `http://`. Quote URLs that contain `?` or `&`. Options and URLs can be given in any order.
 
-## Options for the Files
-
-| Option | What it does |
-|---|---|
-| `-O file`, `--output-document` | Writes everything to this one file, and replaces what was in it. `-O -` is standard output |
-| `-P directory`, `--directory-prefix` | Puts the files into this directory, and creates it if there is none. With `-O` it does nothing |
-| `-c`, `--continue` | Goes on with a file of which there is a part. If the server cannot do that, it gets all of the file again |
-| `-nc`, `--no-clobber` | Does not get a file that is there already |
-| `-N`, `--timestamping` | Gets a file only if the one on the server is newer or has another size, or if the server does not tell its time, and replaces the old one |
-| `-i file`, `--input-file` | Takes the URLs from this file, one in each line; `-i -` is standard input |
-| `--spider` | Only looks whether the file is there |
-| `-q`, `--quiet` | Prints nothing, not even why a download failed |
-| `-nv`, `--no-verbose` | Prints only a line for each file |
-| `-v`, `--verbose` | Changes nothing: without `-q` and `-nv`, `wget` always prints what happens |
-| `-S`, `--server-response` | Prints the headers of the answers, unless there is `-q` |
-
-`-nc` cannot be used with `-N` or `-c`, and `-O` not with `-nc` or `-N`. `-c` goes with `-O` only for a single URL, and not with `-O -`. Write `-nc` and `-nv` on their own, and not as in `-qnc`.
-
-## Options for the Request
+## File Options
 
 | Option | What it does |
 |---|---|
-| `--header line` | Sends this header too, such as `'Accept: text/plain'`. It can be given several times |
-| `-U name`, `--user-agent` | Sends this as the `User-Agent` |
-| `--referer url` | Sends this as the `Referer` |
-| `--post-data data`, `--post-file file` | Send this data, or what is in the file, by POST |
-| `--method method` | Uses this method, such as PUT |
-| `--body-data data`, `--body-file file` | Send this with `--method` |
-| `--user name`, `--password password` | Log in. Without `--password`, the password is empty: `wget` does not ask for it |
+| `-O file`, `--output-document` | Writes all downloads to this one file, and overwrites it. `-O -` writes to standard output |
+| `-P directory`, `--directory-prefix` | Saves files in this directory, and creates it if necessary. Ignored with `-O` |
+| `-c`, `--continue` | Resumes a partial download. If the server does not support that, downloads the whole file again |
+| `-nc`, `--no-clobber` | Skips files that exist |
+| `-N`, `--timestamping` | Downloads a file only if the remote file is newer, has a different size, or has no modification time. Overwrites the existing file |
+| `-i file`, `--input-file` | Reads URLs from this file, one on each line. `-i -` reads standard input |
+| `--spider` | Checks that the remote file exists, without downloading it |
+| `-q`, `--quiet` | Prints no messages, not even about failed downloads. Invalid options and unreadable local files are still reported |
+| `-nv`, `--no-verbose` | Prints only one line for each file |
+| `-v`, `--verbose` | Prints all messages, which is the default |
+| `-S`, `--server-response` | Prints the response headers. Ignored with `-q` |
+
+`-nc` cannot be combined with `-N`, `-c` or `-O`, nor `-N` with `-O`. `-c -O` requires a single URL and an output file. `-nc` and `-nv` cannot be grouped with other options, as in `-qnc`.
+
+## Request Options
+
+| Option | What it does |
+|---|---|
+| `--header line` | Adds a request header, such as `'Accept: text/plain'`. Can be given several times |
+| `-U name`, `--user-agent` | Sets the `User-Agent` header |
+| `--referer url` | Sets the `Referer` header |
+| `--post-data data`, `--post-file file` | Sends this data, or the contents of the file, with POST |
+| `--method method` | Uses this HTTP method, such as PUT |
+| `--body-data data`, `--body-file file` | Sends this data, or the contents of the file, with `--method` |
+| `--user name`, `--password password` | Sets the user name and password. `wget` does not prompt for a missing password |
 | `--load-cookies file` | Sends the cookies in this file |
-| `--save-cookies file` | Writes all cookies to this file at the end, without those that are only for a session, and replaces what was in it |
-| `--keep-session-cookies` | Writes those of a session too |
-| `--max-redirect number` | Follows at most this many redirections, instead of 20 |
+| `--save-cookies file` | Writes all cookies except session cookies to this file at the end, and overwrites it |
+| `--keep-session-cookies` | With `--save-cookies`, also writes session cookies |
+| `--max-redirect number` | Sets the maximum number of redirects. The default is 20 |
 
-Without `--user` or a user in the URL, `wget` looks for the host in the file `.netrc` in your home directory. The only way to log in with HTTP is Basic.
+Without a user name in `--user` or the URL, `wget` looks for the host in the file `.netrc` in the home directory. Only HTTP Basic authentication is supported.
 
-To keep the cookies from one `wget` to the next, give the same file to `--load-cookies` and `--save-cookies`.
+To preserve cookies between commands, use the same file with `--load-cookies` and `--save-cookies`, and add `--keep-session-cookies`, as many logins use session cookies.
 
-## Options for the Connection
+## Connection Options
 
 | Option | What it does |
 |---|---|
-| `-t number`, `--tries` | Tries at most this many times, instead of 20; 0 is without end |
-| `-T seconds`, `--timeout` | Ends a try when nothing comes for so long, instead of 900 seconds |
-| `-w seconds`, `--wait` | Waits between the files |
-| `--no-check-certificate` | Does not check the certificate of the server, which can then be anyone |
-| `--no-proxy` | Uses no proxy |
-| `-4`, `-6`, `--inet4-only`, `--inet6-only` | Use only IPv4, or only IPv6 |
+| `-t number`, `--tries` | Sets the maximum number of attempts. The default is 20, and 0 is unlimited |
+| `-T seconds`, `--timeout` | Ends an attempt if no data is received for this long. The default is 900 seconds |
+| `-w seconds`, `--wait` | Waits this long between downloads |
+| `--no-check-certificate` | Does not verify the certificate of the server, which makes the connection insecure |
+| `--no-proxy` | Does not use a proxy |
+| `-4`, `--inet4-only` | Uses only IPv4 |
+| `-6`, `--inet6-only` | Uses only IPv6 |
 
-Without `--no-proxy`, the proxies are those in the variables `http_proxy`, `https_proxy` and `all_proxy`, except for the hosts in `no_proxy`, and for `localhost` and `127.0.0.1`. All but `http_proxy` can be written in capitals too. With FTP, `wget` uses no proxy.
+`wget` uses the proxies in the variables `http_proxy`, `https_proxy` and `all_proxy`, except for the hosts in `no_proxy` and for the local host. Uppercase names are also recognized, except `HTTP_PROXY`. Proxies are not used for FTP.
 
-There is no `-r`: `wget` does not follow the links in a page.
+Recursive downloads (`-r`) are not supported.
 
 ## FTP
 
-The path of the URL starts in the directory where you are after the login; for one that starts at `/`, write two, as in `ftp://ftp.example.com//pub/a.txt`. Without `--user`, a user in the URL or one in `.netrc`, you log in as `anonymous`. `wget` cannot get or list a directory; [curl](help:curl) lists it.
+The path of a URL is relative to the login directory. For an absolute path, use two slashes, as in `ftp://ftp.example.com//pub/a.txt`. Without a user name, the login is anonymous. `wget` cannot list or download a directory; [curl](help:curl) can list one.
 
 ## Examples
 
@@ -76,23 +77,23 @@ wget https://example.com/files/big.zip
 wget -P ~/downloads https://example.com/a.txt
 ```
 
-Go on with a download that was interrupted:
+Resume an interrupted download:
 
 ```
 wget -c https://example.com/files/big.zip
 ```
 
-Look at a file without keeping it:
+Print the start of a file without saving it:
 
 ```
 wget -qO- https://example.com/notes.txt | head
 ```
 
-Find out whether a page is there:
+Test whether a page exists:
 
 ```
 if wget -q --spider https://example.com/; then
-    echo "it is there"
+    echo "the page exists"
 fi
 ```
 
@@ -100,21 +101,23 @@ fi
 
 | Status | Meaning |
 |---|---|
-| 0 | All files were downloaded |
-| 1 | Another error, such as a protocol that is not supported |
-| 2 | The options were wrong |
-| 3 | A file could not be read or written |
-| 4 | The network failed |
-| 5 | There was no encrypted connection, or the certificate is not valid |
-| 6 | The server wants a user and a password, or does not take those given |
-| 8 | The server answered with an error, such as 404, or there were too many redirections |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | An error not listed below, such as an unsupported protocol |
+| 2 | An option was invalid |
+| 3 | A local file could not be read or written |
+| 4 | A network error occurred |
+| 5 | The TLS connection failed, or the certificate could not be verified |
+| 6 | Authentication failed |
+| 8 | The server returned an error, such as 404, or there were too many redirects |
+| 130 | Interrupted by `^C` |
 
-If several files fail, the status is the lowest of theirs, but 1 only if there is no other.
+If several downloads fail, the exit status is the lowest of their statuses, but 1 only if there is no other.
 
-Some apps do not have this command. `help` lists it if it is there.
+## Availability
+
+Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which has more options, and can send files
-- [cookies](help:cookies), which shows the cookies in a file
+- [curl](help:curl), which has more options, and can upload files
+- [cookies](help:cookies), which lists the cookies in a file

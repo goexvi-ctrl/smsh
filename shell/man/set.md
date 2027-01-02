@@ -1,6 +1,6 @@
 # set - set shell options or positional parameters
 
-`set` turns options of the shell on and off, and replaces the arguments `$1`, `$2` and so on.
+`set` sets or unsets shell options, and replaces the positional parameters `$1`, `$2`, and so on. Without arguments, it lists all variables and their values.
 
 ```
 set [-efux] [+efux] [-o name] [+o name] [argument ...]
@@ -8,37 +8,35 @@ set -- [argument ...]
 set
 ```
 
-Without anything after it, `set` lists all variables with their values.
-
-If there are arguments after the options, they become `$1`, `$2` and the rest. The argument `--` ends the options, so that an argument can start with a `-`. `set --` alone leaves no arguments.
+Arguments after the options become the positional parameters. Use `--` if the first one could start with a `-`. `set --` alone removes all positional parameters.
 
 ## Options
 
-A `-` turns an option on, and a `+` turns it off.
+A `-` sets an option, and a `+` unsets it.
 
 | Option | What it does |
 |---|---|
-| `-e`, `-o errexit` | Ends the script when a command fails, except in a condition or before `&&` or `\|\|` |
-| `-f`, `-o noglob` | Does not replace patterns such as `*` by the names of files |
-| `-u`, `-o nounset` | Treats the use of a variable that is not set as an error |
-| `-x`, `-o xtrace` | Prints each command before it runs, after a `+`, to standard error |
-| `-o pipefail` | Makes a pipe fail if any command in it does, and not only the last |
-| `-o` alone | Lists the options, with `on` or `off` |
-| `+o` alone | Prints the commands that would set the options as they are now |
+| `-e`, `-o errexit` | Exits the shell when a command fails, except in a condition or before `&&` or `\|\|` |
+| `-f`, `-o noglob` | Disables the expansion of file name patterns |
+| `-u`, `-o nounset` | Treats the expansion of an unset variable as an error |
+| `-x`, `-o xtrace` | Prints each command to standard error before it runs, prefixed with a `+` |
+| `-o pipefail` | Returns a failure status from a pipeline if any command in it fails, not only the last |
+| `-o` alone | Lists the options and their state |
+| `+o` alone | Prints commands that restore the current options |
 
-`$-` has the letters of the options that are on. A script run by its name starts with all of them off, and when it ends yours are as before.
+The variable `$-` contains the letters of the options that are set. A script run by name or with `sh` starts with all options unset, and its changes do not affect the calling shell. A file run with [source](help:source) shares the options of the shell.
 
-`set -e` at the prompt ends the shell itself when a command fails.
+At the prompt, `set -e` exits the interactive shell when a command fails.
 
 ## Examples
 
-Begin a script that stops at the first error:
+Exit a script at the first error:
 
 ```
 set -euo pipefail
 ```
 
-See what a few lines do:
+Trace a few commands:
 
 ```
 set -x
@@ -46,7 +44,7 @@ ls *.txt | wc -l
 set +x
 ```
 
-Split a text into words:
+Split a string into words:
 
 ```
 line='Ann 31 Rome'
@@ -56,10 +54,11 @@ echo "$3"
 
 ## Exit Status
 
-It is 0, and 1 if there is no such option.
+The exit status is 0, or 1 if an option is invalid.
 
 ## See Also
 
-- [shift](help:shift), which drops the first arguments
-- [export](help:export), which passes variables on
-- [sh](help:sh), which takes the same options
+- [shift](help:shift), which removes positional parameters
+- [unset](help:unset), which removes variables
+- [export](help:export), which exports variables
+- [sh](help:sh), which accepts the same options

@@ -1,23 +1,23 @@
 # wc - count lines, words, and bytes
 
-`wc` prints how many lines, words and bytes a file has, and then its name.
+`wc` prints the number of lines, words, and bytes in each named file, or in standard input if no files are named.
 
 ```
 wc [-clmw] [file ...]
 ```
 
-Without a file, or for a file named `-`, `wc` reads standard input. For several files, a last line has the total.
+A file named `-` is standard input. The counts are followed by the name of the file. With several files, the last line contains the totals.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-l` | Counts lines, which are the new line characters: a last line without one does not count |
-| `-w` | Counts words, which are separated by blanks and new lines |
+| `-l` | Counts newlines. A last line without a newline is not counted |
+| `-w` | Counts words, which are separated by whitespace |
 | `-m` | Counts characters |
-| `-c` | Counts bytes. In UTF-8, a letter such as `é` is one character and two bytes |
+| `-c` | Counts bytes. In UTF-8, a character such as `é` has several bytes |
 
-Without an option, `wc` counts lines, words and bytes. Whatever the order of the options, the numbers come in the order lines, words, characters, bytes.
+The counts are always printed in the order lines, words, characters, bytes.
 
 ## Examples
 
@@ -26,7 +26,7 @@ wc notes.txt
 ls | wc -l
 ```
 
-Print only the number, without the name and the spaces before it:
+Print only the number, without the file name and leading spaces:
 
 ```
 echo $(wc -l <notes.txt)
@@ -36,6 +36,6 @@ echo $(wc -l <notes.txt)
 
 | Status | Meaning |
 |---|---|
-| 0 | Everything was counted |
-| 1 | A file could not be read, and the others were counted |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A file could not be read. The others are still counted |
+| 2 | An option was invalid |

@@ -1,29 +1,29 @@
 # getopts - parse positional parameters as options
 
-`getopts` reads the options of a script, one each time it is called.
+`getopts` parses the options of a script or function, one on each call, and stores the option letter in a variable. It returns false when there are no more options, so it is normally the condition of a `while` loop.
 
 ```
 getopts letters name [argument ...]
 ```
 
-`letters` are the options that the script has. A colon after a letter says that the option has a value: `vo:` is for `-v` and `-o value`. Each call puts the letter of the next option into the variable called `name`, and the status is 1 when there are no more. So `getopts` belongs into a `while`.
+`letters` lists the valid options. A colon after a letter means that the option requires a value: `vo:` accepts `-v` and `-o value`. `name` is the variable that receives the option letter.
 
-It reads `$1`, `$2` and the rest, or the arguments after the name if there are any. The options end at the first argument that does not start with a `-`, at a `-` alone, or after `--`. `-ab` is the same as `-a -b`, and `-oout` the same as `-o out`.
+`getopts` parses the positional parameters, or the arguments after `name` if there are any. Options can be combined, as in `-ab`, and a value can directly follow its option, as in `-oout`. Parsing stops at the first argument that is not an option, or after `--`.
 
 ## Variables
 
 | Variable | Value |
 |---|---|
-| `OPTARG` | The value of the option, if it has one |
-| `OPTIND` | The number of the next argument to read, which is 1 at first |
+| `OPTARG` | The value of the current option |
+| `OPTIND` | The index of the next argument to parse, initially 1 |
 
-To read other arguments from the start, set `OPTIND=1` before.
+Set `OPTIND=1` before parsing another list of arguments.
 
 ## Errors
 
-For an option that is not among the letters, or has no value although it needs one, `getopts` prints a message and puts a `?` into the variable.
+If an option is unknown or lacks its value, `getopts` prints an error message and sets the variable to `?`.
 
-If the letters start with a colon, as in `:vo:`, it prints nothing. `OPTARG` is then the letter, and the variable has a `?` for an unknown option and a `:` for a missing value.
+If `letters` starts with a colon, as in `:vo:`, no message is printed. The variable is then set to `?` for an unknown option or to `:` for a missing value, and `OPTARG` to the option letter.
 
 ## Examples
 
@@ -52,9 +52,9 @@ files: file1 file2
 
 | Status | Meaning |
 |---|---|
-| 0 | There was an option, also if it was a wrong one |
-| 1 | There are no more, or `letters` or `name` is missing |
+| 0 | An option was found, valid or not |
+| 1 | There are no more options, or `letters` or `name` is missing |
 
 ## See Also
 
-- [shift](help:shift), which drops what was read
+- [shift](help:shift), which removes the parsed options

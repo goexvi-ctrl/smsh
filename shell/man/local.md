@@ -1,19 +1,17 @@
 # local - declare function-local variables
 
-`local` gives a function variables of its own. When the function ends, they have the value again that they had before it.
+`local` declares variables that are local to a function. When the function returns, each variable regains its previous value.
 
 ```
 local name[=value] ...
 typeset name[=value] ...
 ```
 
-`typeset` is the same command, under the name that it has in ksh. Error messages begin with `local` for both.
+`typeset` is the same command. Its error messages also begin with `local`.
 
-Without a value, the variable is empty at first, whatever value it has outside. Functions that are called from this one see its variables too.
+A variable without a value is set to the empty string. Local variables are also visible to the functions that the function calls.
 
-Several values are set from left to right, but the shell expands the whole line first. So in `local a=1 b=$a`, `b` gets the value that `a` had before.
-
-Both names work only in a function. Elsewhere, where the `typeset` of ksh sets a variable of the shell, they fail and set nothing.
+Unlike in ksh, `typeset` cannot be used outside a function, and its options, such as `-i` and `-r`, are ignored.
 
 ## Examples
 
@@ -30,13 +28,16 @@ echo $total
 
 prints 6 and then 10.
 
-## Options
-
-There are none. Words that start with a `-`, such as the `-i` and `-r` of ksh, are ignored.
+All arguments are expanded before any variable is set. In `local a=1 b=$a`, `b` gets the previous value of `a`.
 
 ## Exit Status
 
-It is 0, and 1 if the command is not in a function or a name is not valid. Names after one that is not valid are not declared. In `local x=$(cmd)` the status is that of `local`. To see that of the command, declare the variable first:
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | The command was used outside a function, or a name is invalid. The names after an invalid one are not declared |
+
+`local x=$(cmd)` returns the status of `local`, not that of `cmd`. To test the status of `cmd`, declare the variable first:
 
 ```
 local x
@@ -45,4 +46,5 @@ x=$(cmd) || return
 
 ## See Also
 
-- [return](help:return), which leaves the function
+- [function](help:function), which defines a function
+- [return](help:return), which returns from a function

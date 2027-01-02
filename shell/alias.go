@@ -8,7 +8,7 @@ import (
 )
 
 func init() {
-	reg("alias", "define or list short names for commands", biAlias)
+	reg("alias", "define or list aliases for commands", biAlias)
 	reg("unalias", "remove aliases", biUnalias)
 }
 

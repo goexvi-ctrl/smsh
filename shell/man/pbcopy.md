@@ -1,14 +1,12 @@
-# pbcopy - put standard input on the clipboard
+# pbcopy - copy standard input to the clipboard
 
-`pbcopy` copies what it reads from standard input to the clipboard, and you can paste it in any app.
+`pbcopy` copies standard input to the clipboard, replacing its contents.
 
 ```
 pbcopy
 ```
 
-What was on the clipboard before is gone. The input has to be text in UTF-8, of at most 16 MB. If it is not, or the command before it in the pipe is interrupted, the clipboard stays as it was. But if that command fails and prints nothing, the clipboard is empty afterwards.
-
-`pbcopy` takes no arguments: for a file, use `<`.
+The input must be UTF-8 text of at most 16 MB. Otherwise, the clipboard is not changed. There are no arguments: redirect the input from a file, as in the first example.
 
 ## Examples
 
@@ -17,28 +15,32 @@ pbcopy <letter.txt
 pwd | pbcopy
 ```
 
-Copy without the new line at the end:
+Copy text without the trailing newline:
 
 ```
 printf %s "$(pwd)" | pbcopy
 ```
 
-Sort the lines that are on the clipboard:
+Sort the lines on the clipboard:
 
 ```
 pbpaste | sort | pbcopy
 ```
 
+If a command before `pbcopy` in the pipeline fails without output, the clipboard is cleared.
+
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The text is on the clipboard |
-| 1 | It is not: the input was not text, was too long or could not be read, or the app refused it |
-| 2 | There was an argument |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | The input is not valid text, is too long, or could not be read, or the app did not allow the copy |
+| 2 | An argument was given |
+| 130 | Interrupted by `^C` |
 
-The program `smsh`, which runs in a terminal, does not have this command. In an app, `help` lists it if it is there.
+## Availability
+
+Only some apps have this command. `help` lists it if it is available. The program `smsh`, which runs in a terminal, does not have it.
 
 ## See Also
 

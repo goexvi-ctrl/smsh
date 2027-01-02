@@ -1,24 +1,24 @@
 # sha256sum - print SHA-256 checksums
 
-`sha256sum` prints a number of 64 hexadecimal digits for each file, and the name of the file. Two files with the same number have the same content.
+`sha256sum` prints the SHA-256 checksum and the name of each named file, or the checksum of standard input, with the name `-`, if no files are named.
 
 ```
 sha256sum [file ...]
 ```
 
-Without a file, or for a file named `-`, `sha256sum` reads standard input.
+A file named `-` is standard input. The checksum has 64 hexadecimal digits. Files with the same checksum have the same contents.
 
-There are no options. To check files against a list, compare two lists as in the second example, as there is no `-c`.
+There are no options. There is no `-c` to verify a list of checksums; see the second example.
 
 ## Examples
 
-Check a file that you have downloaded against the number that its site gives:
+Print the checksum of a downloaded file, to compare it with the published one:
 
 ```
 sha256sum app.zip
 ```
 
-Find out which files have changed since the list was made:
+Find the files that changed since a list was made:
 
 ```
 sha256sum *.txt >sums
@@ -29,6 +29,6 @@ sha256sum *.txt | diff sums -
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be read, and the others were; or the output could not be written |
-| 2 | There was an option |
+| 0 | Success |
+| 1 | A file could not be read, or the output could not be written. The other files are still processed |
+| 2 | An option was given; there are none |

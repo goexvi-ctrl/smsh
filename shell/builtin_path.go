@@ -13,8 +13,8 @@ import (
 
 func init() {
 	reg("mktemp", "create a temporary file or directory", biMktemp)
-	reg("realpath", "print the absolute name without symbolic links", biRealpath)
-	reg("readlink", "print where a symbolic link leads", biReadlink)
+	reg("realpath", "print the absolute path without symbolic links", biRealpath)
+	reg("readlink", "print the target of a symbolic link", biReadlink)
 }
 
 func biMktemp(s *Shell, sio *IO, args []string) int {

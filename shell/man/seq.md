@@ -1,6 +1,6 @@
 # seq - print a sequence of numbers
 
-`seq` prints whole numbers, one on each line.
+`seq` prints a sequence of integers, one on each line.
 
 ```
 seq last
@@ -8,9 +8,9 @@ seq first last
 seq first step last
 ```
 
-Without the first number, it starts at 1. Without a step, it counts up by 1. If the last number is already passed at the start, it prints nothing: `seq 5 1` does not count down, as it does on macOS, but `seq 5 -1 1` does.
+The default for `first` and `step` is 1. The sequence ends before a number that would pass `last`. To count down, give a negative step: unlike in macOS, `seq 5 1` prints nothing.
 
-Numbers can be negative, but cannot have a fraction. There are no options: for numbers with zeros before them, use `printf`.
+Fractions and options are not supported. Use `printf` to format the numbers.
 
 ## Examples
 
@@ -20,13 +20,13 @@ seq 10 20
 seq 10 -2 0
 ```
 
-Do something ten times:
+Repeat a command ten times:
 
 ```
-for i in $(seq 10); do echo "round $i"; done
+for i in $(seq 10); do echo "iteration $i"; done
 ```
 
-Write numbers of three digits:
+Print numbers with leading zeros:
 
 ```
 printf '%03d\n' $(seq 8 11)
@@ -34,8 +34,12 @@ printf '%03d\n' $(seq 8 11)
 
 ## Exit Status
 
-It is 0, and 1 if an argument is not a whole number, the step is 0, there are none or more than three, or the numbers cannot be written.
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | An argument is not an integer, the step is 0, the number of arguments is wrong, or the output could not be written |
 
 ## See Also
 
-- [printf](help:printf), which prints by a format
+- [for](help:for), which runs commands for each word
+- [printf](help:printf), which prints formatted output

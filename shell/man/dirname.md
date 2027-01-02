@@ -1,23 +1,22 @@
 # dirname - strip the last path component
 
-`dirname` prints the directory of a path, which is all but its last part.
+`dirname` prints the directory of a path, which is the path without its last component.
 
 ```
 dirname path
 ```
 
-If the path has no `/`, it prints a full stop, which stands for the current directory. The file does not have to exist.
+If the path does not contain a `/`, `dirname` prints `.`, the current directory. The file does not need to exist.
 
 ## Examples
 
 ```
 dirname /home/ann/notes.txt
-dirname notes.txt
 ```
 
-prints `/home/ann`, and then a full stop.
+prints `/home/ann`.
 
-Go to the directory of a script from within it, if it was run with `sh`:
+Change to the directory of a script that is run with `sh`:
 
 ```
 cd "$(dirname "$0")"
@@ -25,8 +24,11 @@ cd "$(dirname "$0")"
 
 ## Exit Status
 
-It is 0, and 1 if there is no path or the output could not be written. There are no options, but a `--` before the path is skipped. `dirname` ignores what follows the path.
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | No path was given, or the output could not be written |
 
 ## See Also
 
-- [basename](help:basename), which prints the last part
+- [basename](help:basename), which prints the last component of a path

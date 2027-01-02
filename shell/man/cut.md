@@ -1,27 +1,27 @@
 # cut - select fields or characters from lines
 
-`cut` prints parts of each line: characters, or the fields between separators.
+`cut` prints selected fields or characters of each line of the named files, or of standard input if no files are named.
 
 ```
 cut -f list [-d character] [file ...]
 cut -c list [file ...]
 ```
 
-Without a file, or for a file named `-`, `cut` reads standard input. There has to be one of `-f` and `-c`, and not both.
+A file named `-` is standard input. Exactly one of `-f` and `-c` is required.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-f list` | Prints these fields, with the separator between them |
-| `-d character` | Separates the fields at this character, instead of at a tab. Only the first byte of it counts, so it cannot be a letter such as `é` |
-| `-c list` | Prints these characters of the line |
+| `-f list` | Prints these fields, separated by the delimiter. A line without a delimiter is printed unchanged |
+| `-d character` | Sets the field delimiter, which is a tab by default. Only the first byte is used, so a character such as `é` does not work |
+| `-c list` | Prints the characters at these positions |
 
-A list has numbers and ranges, with commas between them, such as `1,3-5`. The range `3-` is all from the third on, and `-3` the first three. The parts are always printed in the order of the line, so `-f 3,1` is the same as `-f 1,3`.
+A list consists of numbers and ranges separated by commas, such as `1,3-5`. `3-` is the third to the last, and `-3` the first to the third. Fields and characters are always printed in input order, so `-f 3,1` is the same as `-f 1,3`.
 
-A line without the separator is printed whole. Two separators in a row have an empty field between them. For columns with several spaces, use `tr -s ' '` before.
+Adjacent delimiters enclose an empty field. To split at runs of spaces, filter the input with `tr -s ' '` first.
 
-There is no `-b` for bytes, and no `-s` to leave out the lines without a separator.
+The options `-b` and `-s` are not supported.
 
 ## Examples
 
@@ -30,7 +30,7 @@ cut -d : -f 1,3 accounts
 cut -c 1-20 notes.txt
 ```
 
-Print the names from a table with commas:
+Print the second column of a CSV file, without duplicates:
 
 ```
 cut -d , -f 2 people.csv | sort -u
@@ -40,11 +40,11 @@ cut -d , -f 2 people.csv | sort -u
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | There was not exactly one of `-f` and `-c`, or the list was wrong, or a file could not be read |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | `-f` and `-c` were both given or both missing, the list is invalid, or a file could not be read |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [paste](help:paste), which joins columns
-- [sed](help:sed), for fields that a pattern describes
+- [paste](help:paste), which joins lines of files as columns
+- [sed](help:sed), which edits lines with patterns

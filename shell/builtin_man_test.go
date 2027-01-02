@@ -239,6 +239,11 @@ func TestOwnPages(t *testing.T) {
 		}
 		if slices.Contains(network, name) {
 			// The tests of netcmd compare its first line.
+		} else if reservedWord[command] {
+			// help has no description of it.
+			if !strings.HasPrefix(first, "# "+command+" - ") {
+				t.Errorf("%s starts with %q", name, first)
+			}
 		} else if b := builtinTab[command]; b == nil || always[command] == nil && !slices.Contains(ofHosts, command) {
 			t.Errorf("%s: there is no such command, or only if a host registers it, and man/HOST-COMMANDS.txt does not say so", name)
 		} else if want := "# " + command + " - " + b.desc; first != want {
@@ -263,6 +268,22 @@ func TestOwnPages(t *testing.T) {
 					t.Errorf("%s: longer than %d: %q", name, width, line)
 				}
 			}
+		}
+	}
+}
+
+// Every reserved word but a punctuation mark has a page, and every page in pageNames
+// exists.
+func TestPageNames(t *testing.T) {
+	names := maps.Clone(pageNames)
+	for word := range reservedWord {
+		if unicode.IsLetter(rune(word[0])) && names[word] == "" {
+			names[word] = word
+		}
+	}
+	for name, page := range names {
+		if _, err := fs.Stat(ownPages, "man/"+page+".md"); err != nil {
+			t.Errorf("man %s: %v", name, err)
 		}
 	}
 }
@@ -305,7 +326,7 @@ func TestMan(t *testing.T) {
 			t.Errorf("%s prints %q, not %q", tc.src, got, tc.want)
 		}
 	}
-	if got := output(sh, "man man"); !strings.HasPrefix(got, "man - display online manual pages\n"+strings.Repeat("═", 33)+"\n\n    man shows the manual page of a command.") {
+	if got := output(sh, "man man"); !strings.HasPrefix(got, "man - display online manual pages\n"+strings.Repeat("═", 33)+"\n\n    man shows the manual page of a command, or") {
 		t.Errorf("man man prints %.100q", got)
 	}
 }

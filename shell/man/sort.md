@@ -1,41 +1,43 @@
 # sort - sort lines
 
-`sort` prints the lines of all files together, in order.
+`sort` sorts the lines of all named files together, or of standard input if no files are named, and writes the result to standard output.
 
 ```
 sort [-bfnru] [-t character] [-k key ...] [file ...]
 ```
 
-Without a file, or for a file named `-`, `sort` reads standard input. It compares lines by their bytes, so all capitals come before the small letters, and letters such as `é` after all of them.
+A file named `-` is standard input. Lines are compared byte by byte, so uppercase letters sort before lowercase letters, and non-ASCII letters such as `é` after both.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `-r` | Reverses the order |
-| `-n` | Compares the numbers at the start of the lines. A line without one counts as 0 |
-| `-f` | Takes capitals and small letters for the same |
-| `-b` | Ignores blanks at the start of a key |
-| `-u` | Prints only one of several lines that are equal in the order |
-| `-k key` | Compares only a part of the line. If it is given several times, each later key decides between lines that are equal so far |
-| `-t character` | Separates the fields at this character, instead of at blanks. Write a tab as `$'\t'` |
+| `-n` | Compares by the number at the start of the line or key. Text without a number counts as 0 |
+| `-f` | Ignores the case of ASCII letters |
+| `-b` | Ignores leading blanks in the line or key |
+| `-u` | Prints only one of several lines that compare equal |
+| `-k key` | Sorts by this key. Each additional key is compared if all previous keys are equal |
+| `-t character` | Sets the field delimiter. By default, a field starts with the blanks that precede it. Write a tab as `$'\t'` |
 
-A number for `-n` can have a `-` before it and a fraction, but no `+`, no exponent, and no commas between the digits.
+A number can have a minus sign and a fraction, but not a plus sign, an exponent, or thousands separators.
 
-Options come before the files. Those of other systems, such as `-o`, `-c`, `-h` and `-V`, do not exist.
+Options must precede the files. Other options, such as `-c`, `-h`, `-o` and `-V`, are not supported.
 
 ## Keys
 
-| Key | The part of the line |
+A key is a range of fields, `start[,end]`, optionally with character positions and options:
+
+| Key | Part of the line |
 |---|---|
-| `-k 2` | From the second field to the end of the line |
-| `-k 2,2` | The second field only |
-| `-k 2.3,2.5` | The third to the fifth character of the second field |
-| `-k 2,2nr` | The second field, compared as with `-n` and `-r`. The other letters are `b` and `f`. For a key that has letters, the options outside of it do not count |
+| `-k 2` | From field 2 to the end of the line |
+| `-k 2,2` | Field 2 only |
+| `-k 2.3,2.5` | Characters 3 to 5 of field 2 |
+| `-k 2,2nr` | Field 2, compared with `-n` and `-r`. The letters `b` and `f` are also valid. They replace the global options for this key |
 
-Without `-t`, the blanks before a field belong to it. Write `-k 2b,2` to ignore them.
+Without `-t`, a field includes the blanks before it. Use `-k 2b,2` to ignore them.
 
-Lines that are equal in all keys are ordered as whole lines.
+Lines with equal keys are ordered by comparing the entire lines.
 
 ## Examples
 
@@ -45,13 +47,13 @@ sort -u a.txt b.txt
 du -k * | sort -n
 ```
 
-Sort a table by its third column as numbers, and then by the first:
+Sort a CSV file by the third column numerically, and then by the first:
 
 ```
 sort -t , -k 3,3n -k 1,1 people.csv
 ```
 
-List the words of a text, the most frequent first:
+List the words of a text by frequency:
 
 ```
 tr -cs '[:alnum:]' '\n' <notes.txt | sort | uniq -c | sort -rn
@@ -67,11 +69,11 @@ sort list.txt >tmp && mv tmp list.txt
 
 | Status | Meaning |
 |---|---|
-| 0 | The lines were printed |
-| 1 | A file could not be read, and the lines of the others were printed; or the output could not be written |
-| 2 | The options, a key or the separator were wrong |
+| 0 | Success |
+| 1 | A file could not be read, or the output could not be written. The lines of the other files are still printed |
+| 2 | An option, a key, or the delimiter was invalid |
 
 ## See Also
 
-- [uniq](help:uniq), which counts equal lines
+- [uniq](help:uniq), which filters duplicate lines
 - [comm](help:comm), which compares sorted files

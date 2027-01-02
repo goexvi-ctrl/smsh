@@ -1,50 +1,58 @@
-# printf - formatted output
+# printf - print formatted output
 
-`printf` prints its arguments in a format.
+`printf` formats its arguments according to a format string, and writes the result to standard output.
 
 ```
 printf format [argument ...]
 ```
 
-Text in the format is printed as it is, without a new line at the end unless the format has one. Each conversion, which starts with a `%`, takes the next argument.
+The format contains ordinary characters, which are printed unchanged, escape sequences, and conversion specifications, which start with `%`. Each conversion formats the next argument. No newline is added.
 
-If there are more arguments than the format takes, it is used again for the rest. If there are fewer, the missing ones are empty, or 0.
+If the format contains a conversion, it is reused until all arguments are printed. Missing arguments are treated as the empty string or 0.
 
 ## Conversions
 
 | Conversion | What it prints |
 |---|---|
-| `%s` | The argument, as text |
-| `%b` | The same, with the escapes of the format in it replaced |
-| `%d`, `%i`, `%u` | A whole number |
-| `%x`, `%X`, `%o` | A whole number in hexadecimal, with small letters or capitals, or in octal |
-| `%f`, `%e`, `%E`, `%g`, `%G` | A number with a fraction; without an exponent, with one, or whichever is shorter |
+| `%s` | The argument as a string |
+| `%b` | The argument as a string, with its escape sequences interpreted |
 | `%c` | The first byte of the argument |
-| `%%` | A `%` |
+| `%d`, `%i`, `%u` | An integer in decimal |
+| `%x`, `%X`, `%o` | An integer in hexadecimal, with lowercase or uppercase digits, or in octal |
+| `%f` | A floating-point number, such as `1.500000` |
+| `%e`, `%E` | A floating-point number with an exponent, such as `1.500000e+00` |
+| `%g`, `%G` | A floating-point number in the shorter of the two styles |
+| `%%` | A percent sign |
 
-Between the `%` and the letter there can be, in this order:
+Between the `%` and the letter, there can be, in this order:
 
-| Part | What it does |
+| Part | Meaning |
 |---|---|
-| `-`, `+`, `0`, `#` or a space | Puts the text at the left of its width, prints the sign of a positive number, fills with zeros, adds `0x` or `0`, or leaves a place for the sign |
-| a number | Is the width, in characters: what is shorter is filled with spaces |
-| a full stop and a number | Is the number of digits after the point; for `%g` of all digits, for a whole number the fewest digits, and for `%s` the most characters to print |
+| Flags | `-` left-justifies the output, `+` prints the sign of positive numbers, a space reserves a place for the sign, `0` pads with zeros, and `#` adds a prefix such as `0x` |
+| Width | The minimum number of characters. Shorter output is padded with spaces |
+| Precision | A period and a number: the digits after the decimal point for `%f` and `%e` (the default is 6), the significant digits for `%g` (the default is as many as the number needs), the minimum number of digits for an integer, or the maximum number of characters for `%s` |
 
-Without a number of digits, `%f` and `%e` print 6 after the point, and `%g` prints all that the number has. `%b` and `%c` ignore the width. `*` cannot stand for a width.
+`%b` and `%c` ignore the width. A `*` as the width or precision is not supported.
 
-An argument for a whole number can also be hexadecimal, such as `0x1f`, or octal, with a 0 at its start. One that starts with a quotation mark, such as `"'A"`, is the number of the character after it in Unicode, here 65.
+An integer argument can be decimal, hexadecimal (`0x1f`), or octal (`037`). If it starts with a quotation mark, as in `"'A"`, its value is the Unicode code point of the next character, here 65.
 
-An argument that is not a number gives a message, and `printf` takes the part at its start that is one, or 0: `%d` prints `1.5` as 1, and `08` as 0, as 8 is no octal digit. Of a number that is too large it prints the largest possible one, also with a message. The rest is printed all the same.
+An argument that is not a valid number causes an error message, and its valid prefix, or 0, is printed: `%d` prints `1.5` as 1. An integer that is out of range also causes a message, and the nearest valid number is printed. Negative numbers are printed by `%u`, `%x`, `%X` and `%o` as unsigned 64-bit values.
 
-`%u`, `%x`, `%X` and `%o` print a negative number as the unsigned one with the same 64 bits.
+## Escape Sequences
 
-## Escapes
-
-The format can have `\n` for a new line, `\t` for a tab, `\\` for a backslash, `\a`, `\b`, `\e`, `\f`, `\r` and `\v`, `\x41` for the byte with this hexadecimal number, and `\101` for that with this octal number. `\c` ends the output. In an argument for `%b`, the octal number can also have a 0 before it, such as `\0101`.
+| Sequence | Meaning |
+|---|---|
+| `\n`, `\t`, `\r` | Newline, tab, carriage return |
+| `\a`, `\b`, `\e` | Alert (bell), backspace, escape |
+| `\f`, `\v` | Form feed, vertical tab |
+| `\\` | Backslash |
+| `\101` | The byte with this octal value. In an argument for `%b`, also `\0101` |
+| `\x41` | The byte with this hexadecimal value |
+| `\c` | Ends the output |
 
 ## Examples
 
-Print one argument on each line:
+Print each argument on its own line:
 
 ```
 printf '%s\n' "$@"
@@ -63,7 +71,7 @@ pears      1.50
 figs      12.00
 ```
 
-Write numbers with zeros before them:
+Print numbers with leading zeros:
 
 ```
 for i in $(seq 3); do printf 'page-%03d.txt\n' $i; done
@@ -71,8 +79,13 @@ for i in $(seq 3); do printf 'page-%03d.txt\n' $i; done
 
 ## Exit Status
 
-It is 0, and 1 if there is no format, an argument was not a number or was too large, or the output could not be written. There are no options, so a format can start with a `-`. A `--` before the format is skipped.
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | There was no format, an argument was not a valid number or was out of range, or the output could not be written |
+
+There are no options, so the format can start with a `-`.
 
 ## See Also
 
-- [echo](help:echo), for plain text
+- [echo](help:echo), which prints its arguments unformatted

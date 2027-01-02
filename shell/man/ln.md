@@ -1,25 +1,29 @@
 # ln - create links
 
-`ln` gives a file another name, or creates a symbolic link, which is a small file that leads to another.
+`ln` creates a hard link to a file, or, with `-s`, a symbolic link to a file or directory.
 
 ```
 ln [-f] file name
 ln -s [-f] target name
 ```
 
-If `name` is a directory, or a symbolic link to one, the link is created in it, with the name of the file. So `ln -sf` cannot make a link to a directory lead elsewhere. Remove the link first:
-
-```
-rm current
-ln -s version2 current
-```
+If `name` is a directory, or a symbolic link to one, the link is created in it, with the name of the file.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `-s` | Creates a symbolic link |
-| `-f` | Replaces a file that has the name already, but not a directory |
+| `-f` | Replaces an existing file, but not a directory |
+
+## Link Types
+
+| Link | Description |
+|---|---|
+| Hard | Another name for the same file, equivalent to the first. The file exists until all its names are removed. Hard links cannot refer to directories or to files on another volume |
+| Symbolic | A file that contains the path of its target. The target can be a directory, be on another volume, or not exist. If the target is moved or removed, the link is broken |
+
+The target of a symbolic link is stored as given. A relative target is resolved from the directory of the link, not from the current directory: `ln -s a.txt sub/b` points to `sub/a.txt`.
 
 ## Examples
 
@@ -28,24 +32,22 @@ ln -s ~/Documents/work work
 ln letter.txt same-letter.txt
 ```
 
-## Two Kinds of Links
+Change a symbolic link to a directory. `ln -sf` would create the new link inside the directory instead:
 
-| Kind | What it is |
-|---|---|
-| With `-s` | A name that stands for another name. It can lead to a directory, to another disk, or to nothing. If the file is moved or removed, the link leads nowhere |
-| Without `-s` | A second name of the same file, which is there until both names are removed. It is only possible for files, and only on the same disk |
-
-The target of a symbolic link is stored as you write it. If it does not start with a `/`, it is looked for from the directory that the link is in, and not from the one you are in: `ln -s a.txt sub/b` leads to `sub/a.txt`.
+```
+rm current
+ln -s version2 current
+```
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The link was created |
-| 1 | It could not be created, for instance because there is a file with the name; or there were not two names |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The link could not be created, for example because the name exists, or there were not exactly two arguments |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [readlink](help:readlink), which prints where a symbolic link leads
-- [cp](help:cp), which makes an independent copy
+- [readlink](help:readlink), which prints the target of a symbolic link
+- [cp](help:cp), which creates an independent copy

@@ -58,7 +58,7 @@ func init() {
 	reg("false", "return failure", func(s *Shell, sio *IO, args []string) int { return 1 })
 
 	reg("echo", "write arguments to standard output", biEcho)
-	reg("printf", "formatted output", biPrintf)
+	reg("printf", "print formatted output", biPrintf)
 	reg("exit", "exit the shell", biExit)
 	reg("return", "return from a function or sourced script", biReturn)
 	reg("break", "exit a for/while/until loop", biBreak)
@@ -80,7 +80,7 @@ func init() {
 	reg("command", "run a builtin or a script, bypassing functions", biCommand)
 	reg("exec", "apply redirections to the shell (no external exec)", biExec)
 	reg("trap", "set the EXIT trap", biTrap)
-	reg("wait", "wait for background jobs", biWait)
+	reg("wait", "wait for background commands", biWait)
 	reg("umask", "set the file creation mask", biUmask)
 	reg("getopts", "parse positional parameters as options", biGetopts)
 	reg("help", "list builtin commands", biHelp)

@@ -1,16 +1,14 @@
 # true - return success
 
-`true` does nothing, and succeeds.
+`true` ignores its arguments and returns true, which is a status of 0.
 
 ```
 true [argument ...]
 ```
 
-It ignores its arguments.
-
 ## Examples
 
-Go on although a command fails, in a script with `set -e`:
+Ignore the failure of a command in a script that uses `set -e`:
 
 ```
 rm old.txt || true
@@ -18,9 +16,9 @@ rm old.txt || true
 
 ## Exit Status
 
-It is always 0.
+The exit status is always 0.
 
 ## See Also
 
-- [false](help:false), which fails
-- [`:`](help:colon), which is shorter and does the same
+- [false](help:false), which returns false
+- [`:`](help:colon), which does the same

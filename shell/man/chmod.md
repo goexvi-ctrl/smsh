@@ -1,23 +1,23 @@
 # chmod - change file modes (octal)
 
-`chmod` sets who can read, write and execute a file.
+`chmod` sets the read, write, and execute permissions of files and directories.
 
 ```
 chmod mode file ...
 ```
 
-The mode is an octal number with a digit each for the owner, the group and all others. Each digit is a sum: 4 for reading, 2 for writing, and 1 for executing, which for a directory is the right to enter it.
+The mode is an octal number with one digit each for the owner, the group, and others. Each digit is the sum of 4 (read), 2 (write), and 1 (execute). For a directory, execute permission is permission to enter it.
 
-| Mode | Who can do what |
+| Mode | Permissions |
 |---|---|
-| `644` | You can read and write, and all others only read |
-| `600` | Only you can read and write |
-| `755` | You can do everything, and all others read and execute |
-| `700` | Only you can do everything |
+| `644` | The owner can read and write; the group and others can read |
+| `600` | Only the owner can read and write |
+| `755` | The owner has all permissions; the group and others can read and execute |
+| `700` | Only the owner has permissions, and has all of them |
 
-Forms such as `u+x` do not work, and neither does `-R`. A fourth digit at the start, as in `4755`, is accepted, but has no effect.
+Symbolic modes such as `u+x` and the option `-R` are not supported. The set-user-ID, set-group-ID, and sticky bits cannot be set: the first digit of a mode such as `4755` is ignored.
 
-smsh runs a script without the permission to execute it, so none needs a `chmod` for that.
+smsh runs a script even if it does not have execute permission.
 
 ## Examples
 
@@ -25,7 +25,7 @@ smsh runs a script without the permission to execute it, so none needs a `chmod`
 chmod 600 secret.txt
 ```
 
-Change all files below a directory:
+Set the permissions of all files below a directory:
 
 ```
 find work -type f -print0 | xargs -0 chmod 644
@@ -35,11 +35,11 @@ find work -type f -print0 | xargs -0 chmod 644
 
 | Status | Meaning |
 |---|---|
-| 0 | The modes were changed |
-| 1 | The mode is not valid, or a file could not be changed, and the others were |
-| 2 | There was an option |
+| 0 | Success |
+| 1 | The mode is invalid, or the permissions of a file could not be changed. The other files are still changed |
+| 2 | An option was given; there are none |
 
 ## See Also
 
-- [umask](help:umask), for the permissions of new files
-- [ls](help:ls), of which `ls -l` shows the permissions
+- [umask](help:umask), which sets the permissions of new files
+- [ls](help:ls), which prints permissions with `-l`

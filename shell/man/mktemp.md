@@ -1,27 +1,27 @@
 # mktemp - create a temporary file or directory
 
-`mktemp` creates an empty file with a name that no other file has, and prints the name.
+`mktemp` creates an empty temporary file with a unique name, and prints its path.
 
 ```
 mktemp [-d] [-t prefix | template]
 ```
 
-Only you can read and write the file. It is in the directory that the variable `TMPDIR` names, or in `/tmp`. Nothing removes it for you.
+The file is created in `$TMPDIR`, or in `/tmp` if that is not set. Only the owner can read and write it. It is not removed automatically.
+
+A template is a path that ends in three or more `X` characters, which are replaced by random ones. `mktemp draft.XXXXXX` creates a file in the current directory.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-d` | Creates a directory |
-| `-t prefix` | Starts the name with this, before a full stop and ten random characters. If it ends in three capital X or more, those are replaced instead |
+| `-d` | Creates a directory instead of a file |
+| `-t prefix` | Creates a name from the prefix, a period, and ten random characters. If the prefix ends in three or more `X`, they are replaced instead |
 
-A template is the name of the file, with at least three capital X at its end, which `mktemp` replaces. It is a path, so `mktemp draft.XXXXXX` creates the file in the current directory.
-
-The options `-p`, `-q` and `-u` of other systems do not exist.
+The options `-p`, `-q` and `-u` are not supported.
 
 ## Examples
 
-Use a file in a script, and remove it at the end:
+Use a temporary file in a script, and remove it at exit:
 
 ```
 tmp=$(mktemp) || exit
@@ -29,7 +29,7 @@ trap 'rm -f "$tmp"' EXIT
 sort names.txt >"$tmp"
 ```
 
-The same with a directory:
+Use a temporary directory:
 
 ```
 dir=$(mktemp -d) || exit
@@ -40,10 +40,10 @@ trap 'rm -rf "$dir"' EXIT
 
 | Status | Meaning |
 |---|---|
-| 0 | It was created |
-| 1 | It could not be created, or the template is not valid; or there was more than one template, or one together with `-t` |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The file could not be created, the template is invalid, or there was more than one template |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [trap](help:trap), which runs a command at the end
+- [trap](help:trap), which runs commands at exit

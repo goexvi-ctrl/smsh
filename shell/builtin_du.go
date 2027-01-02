@@ -8,7 +8,7 @@ import (
 )
 
 func init() {
-	reg("du", "show the disk use of directories", biDu)
+	reg("du", "show disk usage", biDu)
 }
 
 func biDu(s *Shell, sio *IO, args []string) int {

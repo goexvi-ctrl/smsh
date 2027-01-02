@@ -1,14 +1,14 @@
 # readonly - mark variables read-only (accepted, not enforced)
 
-`readonly` exists so that scripts for other shells run. In smsh it does the same as `export`: it sets the variable, and passes it on to scripts run with `sh`.
+`readonly` is accepted for compatibility with other shells, but does not make a variable read-only. It is the same as [export](help:export).
 
 ```
 readonly name[=value] ...
 ```
 
-> A variable marked with `readonly` can still be changed and removed.
+> A variable declared with `readonly` can still be changed and removed.
 
-Error messages begin with `export`, and `readonly` alone lists the exported variables.
+Error messages begin with `export`.
 
 ## Examples
 
@@ -18,8 +18,12 @@ limit=20
 echo $limit
 ```
 
-prints 20, where other shells report an error.
+prints 20. Other shells report an error.
 
 ## Exit Status
 
-It is that of [export](help:export): 0, or 1 if a name is not valid, or 2 if the options were wrong.
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | A name is invalid |
+| 2 | An option was invalid |

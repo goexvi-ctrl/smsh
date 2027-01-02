@@ -1,20 +1,20 @@
 # touch - create files / update timestamps
 
-`touch` creates an empty file, or sets the time of a file that exists to now.
+`touch` sets the modification time of each file to the current time, and creates files that do not exist.
 
 ```
 touch [-c] file ...
 ```
 
-What is in a file stays as it is. Of a symbolic link, the file that it leads to gets the time.
+The contents of existing files are not changed. For a symbolic link, the time of its target is set.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-c` | Creates no files |
+| `-c` | Does not create files |
 
-No other time than now can be given.
+There is no option to set another time.
 
 ## Examples
 
@@ -22,7 +22,7 @@ No other time than now can be given.
 touch todo.txt
 ```
 
-Remember a time, to find out later what has changed since:
+Record a time, and later find the files that changed since:
 
 ```
 touch stamp
@@ -34,6 +34,6 @@ find . -newer stamp
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be created or changed, and the others were |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A file could not be created or changed. The others are still processed |
+| 2 | An option was invalid |

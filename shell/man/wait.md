@@ -1,22 +1,20 @@
-# wait - wait for background jobs
+# wait - wait for background commands
 
-`wait` waits until all commands that were started with `&` have ended.
+`wait` waits until all background commands, which are started with `&`, have finished.
 
 ```
 wait
 ```
 
-It waits for all of them: arguments, with which other shells choose a command, are ignored. smsh has no numbers for the commands in the background, and `$!` is always 0.
+Arguments are ignored: `wait` cannot wait for a single command. smsh has no job or process numbers, and `$!` is always 0.
 
-Commands that were started by a script run with `sh`, or by another command in the background, are not waited for. That script or command needs a `wait` of its own.
+`wait` waits only for the background commands of the current shell, not for those of a script run with `sh` or of another background command.
 
-A pipe and `$( )` wait by themselves for the commands in the background that were started in them, unless the output of those goes elsewhere: `x=$(sleep 9 &)` takes nine seconds, and `x=$(sleep 9 >/dev/null &)` takes none.
-
-When smsh ends, so do the commands in the background. A script that starts some needs a `wait` at its end if they are to finish.
+Background commands are terminated when smsh exits. Use `wait` at the end of a script that is run by the program `smsh`, to let them finish.
 
 ## Examples
 
-Do two things at once, and go on when both are done:
+Run two commands in parallel, and continue when both have finished:
 
 ```
 sort big.txt >sorted.txt &
@@ -25,9 +23,7 @@ wait
 cat count.txt
 ```
 
-## Exit Status
-
-It is 0, even if a command in the background has failed, and 130 if `^C` ended the waiting. To learn whether a command succeeded, let it write that to a file:
+Record whether a background command succeeded, as `wait` does not return its status:
 
 ```
 { sort big.txt >sorted.txt && : >sorted.ok; } &
@@ -35,6 +31,13 @@ wait
 [ -f sorted.ok ] && echo sorted
 ```
 
+## Exit Status
+
+| Status | Meaning |
+|---|---|
+| 0 | All background commands have finished, whether or not they succeeded |
+| 130 | Interrupted by `^C` |
+
 ## See Also
 
-- [sleep](help:sleep), which waits for some time
+- [sleep](help:sleep), which waits for a number of seconds

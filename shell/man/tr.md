@@ -1,6 +1,6 @@
 # tr - translate or delete characters
 
-`tr` copies standard input to standard output, and replaces or deletes characters.
+`tr` copies standard input to standard output, replacing or deleting selected characters.
 
 ```
 tr [-Ccs] set1 set2
@@ -9,34 +9,33 @@ tr -s [-Cc] set1
 tr -ds [-Cc] set1 set2
 ```
 
-Each character that is in the first set becomes the one at the same place in the second. If the second set is shorter, its last character stands for the rest. `tr` takes no files: redirect its input, as in the examples.
+Each character in `set1` is replaced by the character at the same position in `set2`. If `set2` is shorter, its last character is repeated. `tr` does not accept file names; redirect its input.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-d` | Deletes the characters of the first set |
-| `-s` | Leaves one of several equal characters in a row, if they are in the last set given. It does so after the other changes |
-| `-c`, `-C` | Takes all characters that are not in the first set, instead of those that are |
-
-If `-c` is used to replace characters, all of them become the last one of the second set, also new lines that are not in the first set.
+| `-d` | Deletes the characters in `set1` |
+| `-s` | Squeezes each run of the same character to one, for the characters in the last set given. This is done after replacing or deleting |
+| `-c`, `-C` | Complements `set1`: selects all characters that are not in it. When replacing, they all become the last character of `set2` |
 
 ## Sets
 
-| Written | Characters |
+| Notation | Characters |
 |---|---|
-| `abc` | These |
+| `abc` | The characters listed |
 | `a-z` | A range |
 | `[:alpha:]`, `[:digit:]`, `[:alnum:]` | Letters, digits, or both |
-| `[:upper:]`, `[:lower:]` | Capitals, small letters |
-| `[:space:]`, `[:blank:]` | Blanks and new lines, or only spaces and tabs |
+| `[:upper:]`, `[:lower:]` | Uppercase or lowercase letters |
+| `[:space:]`, `[:blank:]` | Whitespace including newlines, or only spaces and tabs |
 | `[:punct:]` | Punctuation |
-| `\n`, `\r`, `\t`, `\\`, `\-` | A new line, a carriage return, a tab, a backslash, a dash |
-| `\101`, `\x41` | The byte with this octal or hexadecimal number |
+| `[:cntrl:]` | Control characters |
+| `[:print:]`, `[:graph:]` | Printable characters, with or without the space |
+| `[:xdigit:]` | Hexadecimal digits |
+| `\n`, `\r`, `\t`, `\\`, `\-` | Newline, carriage return, tab, backslash, hyphen |
+| `\101`, `\x41` | The byte with this octal or hexadecimal value |
 
-`[:cntrl:]`, `[:graph:]`, `[:print:]` and `[:xdigit:]` exist too: control characters, characters that can be seen, those and the space, and hexadecimal digits. The forms `[=e=]` and, in the second set, `[x*]` of other systems do not work.
-
-Put the sets in single quotation marks. To change the case of all letters, also of those like `é`, use the classes in both sets, as in the first example. In the second set there can be no other classes, except with `-ds`.
+Enclose the sets in single quotation marks. To convert case, use `[:lower:]` and `[:upper:]` in both sets, as in the first example. Unlike `a-z`, they include letters such as `é`. Other classes are not allowed in `set2`, except with `-ds`. The notations `[=e=]` and `[x*]` are not supported.
 
 ## Examples
 
@@ -46,13 +45,13 @@ tr -d '\r' <dos.txt >unix.txt
 tr -s ' ' <table.txt
 ```
 
-Print each word on a line of its own:
+Print each word on its own line:
 
 ```
 tr -cs '[:alnum:]' '\n' <notes.txt
 ```
 
-Show the directories in `PATH`:
+List the directories in `PATH`:
 
 ```
 echo "$PATH" | tr : '\n'
@@ -62,10 +61,10 @@ echo "$PATH" | tr : '\n'
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | There were too few or too many sets, or a set was wrong, or the input could not be read |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A set was invalid, the number of sets was wrong, or the input could not be read |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [sed](help:sed), which replaces words and patterns
+- [sed](help:sed), which replaces strings and patterns

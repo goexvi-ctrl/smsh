@@ -5,7 +5,7 @@ import (
 )
 
 func init() {
-	reg("fmt", "fill paragraphs of text", biFmt)
+	reg("fmt", "reformat paragraphs of text", biFmt)
 }
 
 // biFmt is fmt(1), so the vi idiom "!}fmt" works where no external program

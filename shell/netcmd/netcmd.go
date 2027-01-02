@@ -36,7 +36,7 @@ import (
 // shell.UnregisterBuiltin.
 func Register() {
 	shell.RegisterBuiltin("cookies", "list and delete cookies", builtin("cookies", runCookies))
-	shell.RegisterBuiltin("curl", "transfer what a URL names", builtin("curl", runCurl))
+	shell.RegisterBuiltin("curl", "transfer data to or from a URL", builtin("curl", runCurl))
 	shell.RegisterBuiltin("ftp", "transfer files to and from an FTP server", builtin("ftp", runFTP))
 	RegisterTelnet(nil)
 	shell.RegisterBuiltin("wget", "download files", builtin("wget", runWget))

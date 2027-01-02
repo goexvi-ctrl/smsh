@@ -1,43 +1,43 @@
 # date - print the date and time
 
-`date` prints the date and time.
+`date` prints the current date and time.
 
 ```
 date [-u] [+format]
 ```
 
-Without a format, that looks like `Fri Jan  1 13:50:28 CST 2027`. `date` cannot set the clock, or print another time than now.
+The default format looks like `Fri Jan  1 13:50:28 CST 2027`. `date` cannot set the clock or print another time than the current one.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-u` | Prints the time in UTC, instead of that of your time zone |
+| `-u` | Prints the time in UTC, instead of local time |
 
-Your time zone is the one that smsh was started with. Setting `TZ` in smsh does not change it, so `TZ=Asia/Tokyo date` prints your own time.
+Local time is that of the time zone in which smsh was started. Changing the variable `TZ` has no effect.
 
 ## Format
 
-In the format, these are replaced, and everything else is printed as it is. Quote a format that has blanks, as `date` ignores what follows the format, even `-u`.
+These conversions are replaced, and all other characters are printed unchanged. Quote a format that contains blanks: arguments after the format are ignored, including `-u`.
 
-| Written | Printed |
+| Conversion | Replaced by |
 |---|---|
 | `%Y`, `%y` | The year, with four digits or two |
-| `%m`, `%d` | The month and the day, as 01 to 12 and 01 to 31 |
-| `%e` | The day, with a space and no zero before a single digit |
-| `%H`, `%M`, `%S` | The hour, minute and second, with two digits |
-| `%A`, `%a` | The day of the week, such as Friday or Fri |
-| `%B`, `%b`, `%h` | The month, such as January or Jan; `%h` is the same as `%b` |
+| `%m`, `%d` | The month (01 to 12) and the day of the month (01 to 31) |
+| `%e` | The day of the month, padded with a space |
+| `%H`, `%M`, `%S` | The hour (00 to 23), minute, and second |
+| `%A`, `%a` | The name of the weekday, in full or abbreviated |
+| `%B`, `%b`, `%h` | The name of the month, in full, or abbreviated for `%b` and `%h` |
 | `%F` | The date as `%Y-%m-%d` |
 | `%D` | The date as `%m/%d/%y` |
 | `%T` | The time as `%H:%M:%S` |
-| `%Z` | The time zone |
-| `%j` | The day of the year, as 001 to 366 |
-| `%s` | The seconds since the start of 1970 in UTC |
+| `%Z` | The abbreviation of the time zone |
+| `%j` | The day of the year (001 to 366) |
+| `%s` | The number of seconds since 1970-01-01 00:00 UTC |
 | `%N` | The nanoseconds |
-| `%n`, `%t`, `%%` | A new line, a tab, a `%` |
+| `%n`, `%t`, `%%` | A newline, a tab, a percent sign |
 
-The names of days and months are always English.
+Names are always in English.
 
 ## Examples
 
@@ -47,13 +47,13 @@ date +%F
 date '+%A, %H:%M'
 ```
 
-Put the date into the name of a file:
+Include the date in a file name:
 
 ```
 cp notes.txt "notes-$(date +%Y%m%d).txt"
 ```
 
-Measure how long something takes, in seconds:
+Measure the run time of a command in seconds:
 
 ```
 start=$(date +%s)
@@ -65,6 +65,6 @@ echo "$(($(date +%s) - start)) seconds"
 
 | Status | Meaning |
 |---|---|
-| 0 | The time was printed |
-| 1 | The argument does not start with a `+`, or the output could not be written |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The argument does not start with `+`, or the output could not be written |
+| 2 | An option was invalid |

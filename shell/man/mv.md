@@ -1,21 +1,23 @@
 # mv - move (rename) files
 
-`mv` gives a file or a directory another name, or moves it to another directory.
+`mv` renames a file or directory, or moves one or more of them into another directory.
 
 ```
 mv [-f] file target
 mv [-f] file ... directory
 ```
 
-If the target is a directory, the files go into it. Otherwise the target is the new name.
+If the target is a directory, the files are moved into it. Otherwise, the target is the new name.
 
-> A file that has the new name already is replaced, without a question.
+> An existing file is replaced without confirmation.
+
+A directory can only replace an empty directory.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-f` | Changes nothing. It is there for scripts that use it |
+| `-f` | Ignored; accepted for compatibility |
 
 ## Examples
 
@@ -24,29 +26,31 @@ mv draft.txt letter.txt
 mv *.jpg ~/pictures
 ```
 
-Rename many files:
+Change the suffix of several files:
 
 ```
 for f in *.jpeg; do mv "$f" "${f%.jpeg}.jpg"; done
 ```
 
-Move a file only if there is none with the new name:
+Rename a file only if the new name is not in use:
 
 ```
 [ -e new.txt ] || mv old.txt new.txt
 ```
 
-A directory cannot replace one that has something in it. To another disk or volume, `mv` copies the files, with their times and permissions, and then removes the originals. Other attributes, such as the tags of the Finder, are lost. Pipes, sockets and devices cannot be moved there, and neither can a directory with one in it.
+## Moving to Another Volume
+
+To move files to another volume, `mv` copies them and then removes the originals. Modification times and permissions are preserved, but not extended attributes such as Finder tags. Pipes, sockets, and devices cannot be moved to another volume, nor can a directory that contains one.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | Everything was moved |
-| 1 | Something could not be moved, and the rest was |
-| 2 | The options were wrong |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | A file could not be moved. The others are still moved |
+| 2 | An option was invalid |
+| 130 | Interrupted by `^C` |
 
 ## See Also
 
-- [cp](help:cp), which leaves the original
+- [cp](help:cp), which copies files

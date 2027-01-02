@@ -1,12 +1,12 @@
 # rmdir - remove empty directories
 
-`rmdir` removes directories that have nothing in them.
+`rmdir` removes the named directories, which must be empty.
 
 ```
 rmdir directory ...
 ```
 
-There are no options. If something is in a directory, `rmdir` fails and leaves it. Hidden files count: `ls -a` shows them.
+A directory that contains only hidden files is not empty; list them with `ls -a`. There are no options.
 
 ## Examples
 
@@ -14,7 +14,7 @@ There are no options. If something is in a directory, `rmdir` fails and leaves i
 rmdir old
 ```
 
-Remove all empty directories below this one, the inner ones first:
+Remove all empty directories below the current one, deepest first:
 
 ```
 find . -mindepth 1 -type d | sort -r | while IFS= read -r d; do
@@ -26,10 +26,10 @@ done
 
 | Status | Meaning |
 |---|---|
-| 0 | The directories were removed |
-| 1 | One was not empty or did not exist, and the others were removed |
-| 2 | There was an option |
+| 0 | Success |
+| 1 | A directory is not empty or does not exist. The others are still removed |
+| 2 | An option was given; there are none |
 
 ## See Also
 
-- [rm](help:rm), of which `rm -r` removes a directory with everything in it
+- [rm](help:rm), which removes directories and their contents with `-r`

@@ -1,36 +1,36 @@
 # tee - copy input to files and standard output
 
-`tee` copies what it reads from standard input to all the files, and prints it too.
+`tee` copies standard input to standard output and to each named file.
 
 ```
 tee [-a] [file ...]
 ```
 
-Files that exist are overwritten.
+Existing files are overwritten.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-a` | Adds to the end of the files instead |
+| `-a` | Appends to the files instead of overwriting them |
 
 ## Examples
 
-Keep what a command prints, and see it:
+Show the output of a command and save it:
 
 ```
 ls -l | tee files.txt
 ```
 
-Keep it in the middle of a pipe:
+Save an intermediate result of a pipeline:
 
 ```
 sort names.txt | tee sorted.txt | wc -l
 ```
 
-If the command after `tee` stops before the end, as `head` does, `tee` stops too, and the files lack the rest.
+If the next command in the pipeline exits early, as `head` does, `tee` exits too, and the files are incomplete.
 
-Keep the error messages too:
+Append all output of a script, including errors, to a log file:
 
 ```
 sh build.sh 2>&1 | tee -a build.log
@@ -40,6 +40,6 @@ sh build.sh 2>&1 | tee -a build.log
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be written; the other files and the output still get everything |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A file could not be written. The other files and standard output are still written |
+| 2 | An option was invalid |

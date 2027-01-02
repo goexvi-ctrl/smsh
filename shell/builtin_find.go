@@ -14,7 +14,7 @@ import (
 )
 
 func init() {
-	reg("find", "list the files below a directory that pass some tests", biFind)
+	reg("find", "search directories for files", biFind)
 }
 
 // biFind is find without the actions that run commands or delete files; xargs

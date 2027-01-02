@@ -1,25 +1,25 @@
 # eval - evaluate arguments as a command
 
-`eval` joins its arguments with a space between them, and runs the result as a command line, in this shell.
+`eval` joins its arguments with spaces, and runs the resulting string as a command in the current shell.
 
 ```
 eval [argument ...]
 ```
 
-The text is read by the shell twice: once as the arguments of `eval`, and then as commands. So variables in it can hold any part of a command, also its quotation marks, pipes and redirections.
+The shell parses the string again after the arguments were expanded. Variables can therefore contain any part of a command, including quotation marks, pipes, and redirections.
 
-> Do not use `eval` on a text from someone else, such as the name of a file. Whatever commands are in it will run.
+> Do not use `eval` with untrusted input, such as file names. Any command in it is run.
 
 ## Examples
 
-Run a command that is in a variable:
+Run a command stored in a variable:
 
 ```
 cmd='ls | sort -r'
 eval "$cmd"
 ```
 
-Get the value of a variable whose name is in another:
+Get the value of a variable whose name is in another variable:
 
 ```
 name=HOME
@@ -29,9 +29,9 @@ echo "$value"
 
 ## Exit Status
 
-The status is that of the last command, 0 if there is nothing to run, and 1 if the text has a syntax error.
+The exit status is that of the last command, 0 if there is no command, or 1 if the string contains a syntax error.
 
 ## See Also
 
 - [source](help:source), which runs the commands in a file
-- [sh](help:sh), which runs them in a new shell
+- [sh](help:sh), which runs commands in a new shell

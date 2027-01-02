@@ -1,16 +1,14 @@
 # false - return failure
 
-`false` does nothing, and fails.
+`false` ignores its arguments and returns false, which is a status of 1.
 
 ```
 false [argument ...]
 ```
 
-It ignores its arguments.
-
 ## Examples
 
-Keep in a variable whether something was found. The value is the name of a command, which `if` runs:
+Use a variable as a flag. Its value is the name of a command, which `if` runs:
 
 ```
 found=false
@@ -22,8 +20,8 @@ if $found; then echo "there is milk"; fi
 
 ## Exit Status
 
-It is always 1.
+The exit status is always 1.
 
 ## See Also
 
-- [true](help:true), which succeeds
+- [true](help:true), which returns true

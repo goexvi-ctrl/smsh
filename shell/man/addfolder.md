@@ -1,6 +1,6 @@
 # addfolder - give the shell access to another folder
 
-`addfolder` lets you choose a folder, which smsh and its app can then use. An app on an iPad or iPhone can open only its own files, and the folders that you have chosen for it.
+`addfolder` selects a folder outside the app, and gives smsh and its app access to it. An app on an iPad or iPhone can otherwise open only its own files.
 
 ```
 addfolder [name]
@@ -8,22 +8,24 @@ addfolder -l
 addfolder -r folder ...
 ```
 
-The dialog in which you choose is that of the Files app. Then there is a link to the folder among the files of the app. It has the name that you give, or else that of the folder, with `-` in place of blanks, and with a number if there is something of that name already, as in `Downloads-2`. You can add a folder only once: if you choose it again, it keeps its name. `addfolder` prints where the link is, and where it leads:
+`addfolder` opens the folder dialog of the Files app. It then creates a symbolic link to the selected folder among the app's own files, and prints the path of the link and its target:
 
 ```
 ~/Downloads -> /private/var/mobile/.../Downloads
 ```
 
-The access stays, also when the app starts again, until you give it up.
+The link is called `name`, which must not be in use. Without an argument, the link has the name of the folder, with each space replaced by a `-`, and with a number appended if that name is in use, as in `Downloads-2`. Selecting the same folder again does not add a second link.
+
+The access persists when the app restarts, until `addfolder -r` releases it.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-l`, `--list` | Lists the folders that were added, and where they are. One that could not be opened when the app started is marked `(cannot be reached)` |
-| `-r`, `--release` | Gives up these folders. The link goes, and the folder itself stays as it is |
+| `-l`, `--list` | Lists the added folders and their paths. A folder that could not be opened when the app started is marked `(cannot be reached)` |
+| `-r`, `--release` | Releases the access to each folder and removes its link. The folder itself is not changed |
 
-`-r` takes the name of a folder as `-l` lists it, whatever the current directory is, or the path of the link or of the folder. Save the files in a folder that you are editing before you give it up. To get it back you have to choose it again.
+The argument of `-r` is the name of the link, such as `Downloads`, or the path of the link or of the folder. Save any open files in the folder before releasing it. To regain access, select the folder again.
 
 ## Examples
 
@@ -32,7 +34,7 @@ addfolder
 ls ~/Downloads
 ```
 
-Add a folder under another name, and give it up later:
+Add a folder under another name, and release it later:
 
 ```
 addfolder books
@@ -42,19 +44,21 @@ addfolder -r books
 
 ## The Links
 
-The variable `FOLDERS` is the directory with the links, so `$FOLDERS/Downloads` works also if you have changed `HOME`.
+The variable `FOLDERS` contains the path of the directory that holds the links.
 
-> Commands on what is in a folder, such as `rm ~/Downloads/old.txt`, act on the real files.
+> Commands that use a path through a link, such as `rm ~/Downloads/old.txt`, act on the original files.
 
-Do not use `rm` on a link. That does not end the access, and the app makes the link again the next time it starts.
+Do not remove a link with `rm`. That does not release the access, and the app creates the link again when it next starts.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The folder was added, or the folders were listed or given up |
-| 1 | You chose no folder, or one that cannot be opened or that you have added under another name, or the name is in use or not valid, or there is no added folder with a name after `-r` |
-| 2 | The options were wrong, or there were too many names |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | No folder was selected, the folder cannot be opened or is already added under another name, the name is invalid or in use, or the folder given to `-r` was not added |
+| 2 | An option was invalid, or there were too many arguments |
+| 130 | Interrupted by `^C` |
 
-The program `smsh`, which runs in a terminal, does not have this command. In an app, `help` lists it if it is there.
+## Availability
+
+Only some apps have this command. `help` lists it if it is available. The program `smsh`, which runs in a terminal, does not have it.

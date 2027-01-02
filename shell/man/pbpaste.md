@@ -1,14 +1,14 @@
 # pbpaste - print the text on the clipboard
 
-`pbpaste` prints the text that is on the clipboard, as it is. It adds no new line at the end.
+`pbpaste` writes the text on the clipboard to standard output, without adding a newline.
 
 ```
 pbpaste
 ```
 
-It takes no arguments. If there is no text on the clipboard, for instance because a picture is there, it prints nothing.
+There are no arguments. If the clipboard does not contain text, `pbpaste` prints nothing.
 
-The system may ask you whether the app is allowed to paste what another app has copied. If you say no, `pbpaste` fails.
+The system may ask for permission to paste text that was copied in another app. If permission is denied, `pbpaste` fails.
 
 ## Examples
 
@@ -18,7 +18,7 @@ pbpaste >note.txt
 pbpaste | wc -w
 ```
 
-Run the commands that are on the clipboard, after a look at them:
+Run the commands on the clipboard, after reviewing them:
 
 ```
 pbpaste | more
@@ -29,13 +29,15 @@ pbpaste | sh
 
 | Status | Meaning |
 |---|---|
-| 0 | The text was printed, or there was none |
-| 1 | The app was not allowed to have it, or was not on the screen |
-| 2 | There was an argument |
-| 130 | `^C` ended it |
+| 0 | Success, including when there is no text |
+| 1 | Permission was denied, or the app was not in the foreground |
+| 2 | An argument was given |
+| 130 | Interrupted by `^C` |
 
-The program `smsh`, which runs in a terminal, does not have this command. In an app, `help` lists it if it is there.
+## Availability
+
+Only some apps have this command. `help` lists it if it is available. The program `smsh`, which runs in a terminal, does not have it.
 
 ## See Also
 
-- [pbcopy](help:pbcopy), which puts a text on the clipboard
+- [pbcopy](help:pbcopy), which copies text to the clipboard

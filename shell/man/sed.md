@@ -1,72 +1,79 @@
-# sed - edit lines by a script
+# sed - edit text with a script
 
-`sed` reads lines, changes them as a script says, and prints them. It does not change the files.
+`sed` reads the named files, or standard input if no files are named, applies a script of editing commands to each line, and writes the result to standard output. The files are not changed.
 
 ```
 sed [-Enr] script [file ...]
 sed [-Enr] -e script ... [file ...]
 ```
 
-Without a file, or for a file named `-`, `sed` reads standard input. Several files count as one text. Put the script in single quotation marks.
-
-`sed` runs the script on each line, and then prints the line.
+A file named `-` is standard input. Line numbers continue from one file to the next. Enclose the script in single quotation marks.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-n` | Prints only what the commands `p` and `=` print, and the flag `p` of `s`. A script that begins with `#n` does the same |
-| `-e script` | Adds to the script. It can be given several times, each of them as a line of the script |
-| `-E`, `-r` | Takes `(`, `)`, `{`, `}`, `+`, `?` and the bar in patterns as special signs, as `grep` does |
+| `-n` | Does not print each line automatically. Only the commands `p` and `=`, and the `p` flag of `s`, print |
+| `-e script` | Adds commands to the script. Can be given several times |
+| `-E`, `-r` | Uses extended regular expressions |
 
-There is no `-i` to change a file in place, and no `-f` to read the script from a file. The last example shows how to change a file.
+There is no `-i` to edit a file in place; see the last example. There is no `-f` to read the script from a file.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `s/pat/text/flags` | Replaces what matches the pattern by the text |
-| `y/abc/xyz/` | Replaces each `a` by `x`, each `b` by `y`, and each `c` by `z` |
-| `d` | Drops the line, and goes on to the next |
+| `s/pattern/replacement/flags` | Replaces the first match of the pattern |
+| `y/abc/xyz/` | Replaces each character in the first list with the corresponding one in the second |
+| `d` | Deletes the line, and starts the next one |
 | `p` | Prints the line |
-| `=` | Prints the number of the line |
-| `q` | Prints the line, and stops |
-| `{ ... }` | Groups commands, which share the address before the `{` |
-| `#` | Begins a comment, up to the end of the line. Put a space after it: a script that begins with `#n` prints nothing by itself |
+| `=` | Prints the line number |
+| `q` | Quits after the current line, which is printed unless `-n` is given |
+| `{ ... }` | Groups commands under one address |
+| `#` | Starts a comment, which ends at the newline. Put a space after the `#`: a script that begins with the characters `#n`, even in `#no`, has the effect of `-n` |
 
-Commands are separated by a semicolon or a new line. There are no others: the commands `a`, `c`, `i`, `h`, `g` and `n` of other systems, for instance, give an error.
+Separate commands with a semicolon or a newline. Other commands, such as `a`, `c`, `i`, `h`, `g`, `n`, `w` and labels, are not supported.
 
-After the `s`, the flags are `g` to replace all matches in the line and not only the first, a number to replace the match with that number (with `g`, all from that one on), `i` or `I` to ignore case, and `p` to print the line if anything was replaced. Instead of the `/`, any other character can stand between the parts, as in `s,/usr,/opt,`.
+These flags can follow an `s` command:
 
-In the text, `&` is what was matched, and `\1` to `\9` are the groups in parentheses. `\n` is a new line and `\t` a tab. `\&` is an `&`.
+| Flag | What it does |
+|---|---|
+| `g` | Replaces all matches in the line |
+| a number | Replaces only the match with this number; with `g`, that one and all later ones |
+| `i`, `I` | Ignores case |
+| `p` | Prints the line if a replacement was made |
+
+Any character can be the delimiter instead of the `/`, as in `s,/usr,/opt,`.
+
+In the replacement, `&` is the matched text, `\1` to `\9` are the matched groups, `\n` is a newline, `\t` a tab, and `\&` a literal `&`.
 
 ## Addresses
 
-A command works on every line, unless there is an address before it:
+A command without an address applies to every line.
 
-| Address | The lines |
+| Address | Lines selected |
 |---|---|
-| `3` | The third line |
+| `3` | Line 3 |
 | `$` | The last line |
-| `/pattern/` | The lines that match; `/pattern/I` ignores case |
-| `3,10` | From the third to the tenth |
-| `/begin/,/end/` | From each line that matches the first, up to the next that matches the second, or to the last line if none does |
-| `3,10!` | All the other lines |
+| `/pattern/` | Lines that match the pattern; `/pattern/I` ignores case |
+| `3,10` | Lines 3 to 10 |
+| `/begin/,/end/` | Each range from a line that matches the first pattern to the next line that matches the second, or to the last line if none does |
+| `3,10!` | All lines outside the address |
 
-An address of a pattern can also have another character than `/` around it, with a backslash before the first: `\,/usr,d` drops the lines with `/usr`.
+Another delimiter can enclose a pattern if a backslash precedes it, as in `\,/usr,d`.
 
 ## Patterns
 
-The signs `^`, `$`, `[a-z]`, `x*` and the full stop mean what they do in [grep](help:grep#patterns), but a backslash in brackets is an ordinary character. Groups, `+` and the others need a backslash, unless there is `-E`:
+Patterns are basic regular expressions, or extended ones with `-E`. `^`, `$`, `.`, `[a-z]` and `*` have the same meaning in both, as described in [grep](help:grep#patterns). The other operators differ:
 
-| Without `-E` | With `-E` |
+| Basic | Extended |
 |---|---|
 | `\(ab\)` | `(ab)` |
 | `a\+`, `a\?` | `a+`, `a?` |
 | `a\{2\}` | `a{2}` |
 | `a\\|b` | `a\|b` |
 
-In each form, the signs of the other stand for themselves. An empty pattern stands for the last one that was used. `\n`, `\t` and `\r` are a new line, a tab and a carriage return. Signs such as `\w` and `\b`, and `\1` within a pattern, give an error.
+An empty pattern is the last pattern used. `\n`, `\t` and `\r` match a newline, a tab, and a carriage return. The escapes `\w` and `\b`, and back-references within a pattern, are not supported.
 
 ## Examples
 
@@ -77,7 +84,7 @@ sed '/^#/d; /^$/d' settings.conf
 sed 's/ *$//' notes.txt
 ```
 
-Exchange two words:
+Swap two fields:
 
 ```
 echo 'Smith, Ann' | sed -E 's/(.*), (.*)/\2 \1/'
@@ -85,7 +92,7 @@ echo 'Smith, Ann' | sed -E 's/(.*), (.*)/\2 \1/'
 
 prints `Ann Smith`.
 
-Change a file:
+Edit a file in place:
 
 ```
 sed 's/old/new/' list.txt >tmp && mv tmp list.txt
@@ -95,9 +102,10 @@ sed 's/old/new/' list.txt >tmp && mv tmp list.txt
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | The options or the script were wrong, or a file could not be read; then `sed` goes on with the other files |
+| 0 | Success |
+| 1 | An option or the script was invalid, or a file could not be read. The other files are still processed |
 
 ## See Also
 
+- [grep](help:grep), which prints lines that match a pattern
 - [tr](help:tr), which replaces single characters

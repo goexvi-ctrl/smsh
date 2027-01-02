@@ -1,6 +1,6 @@
 # cookies - list and delete cookies
 
-`cookies` shows what is in a file in which `curl` or `wget` keep cookies.
+`cookies` lists or deletes the cookies in a cookie file written by `curl` or `wget`.
 
 ```
 cookies [-v] [-f file] [site [name]]
@@ -8,31 +8,37 @@ cookies -d [-v] [-f file] site [name]
 cookies -x [-v] [-f file] [site [name]]
 ```
 
-Without a site, it lists all cookies, and otherwise those of the site and of the hosts in it, or only those with the name. For `www.example.com` it does not list the cookies of `.example.com`, although that host gets them too: ask for `example.com`.
+Without arguments, `cookies` lists all cookies. With a site, it selects the cookies of that domain and its subdomains, and with a name, only the cookies with that name. Cookies of a parent domain are not selected: `cookies www.example.com` does not list those of `.example.com`.
 
-The file is `.cookies` in your home directory, unless there is `-f`.
+The default file is `.cookies` in the home directory.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-d` | Deletes the cookies of the site and of the hosts in it, or only those with the name, and prints what was deleted |
-| `-x` | Deletes those that have expired, and prints them |
-| `-v` | Prints the values too. Some of them are as good as a password |
-| `-f file` | Uses this file. `-f -` lists what is in standard input |
+| `-d` | Deletes the selected cookies, and prints them |
+| `-x` | Deletes the selected cookies that have expired, and prints them |
+| `-v` | Also prints the values, which can be as sensitive as passwords |
+| `-f file` | Uses this file. `-f -` lists the cookies read from standard input |
 
-## The List
+## Output
 
 ```
 .example.com      /      session  2027-03-01T10:00  https
 shop.example.org  /cart  id       session           -
 ```
 
-The columns are the site, the path, the name, the time when the cookie expires, and `https` if it is sent only over an encrypted connection, or to this device. A full stop before the site means that all hosts in it get the cookie. `session` is for a cookie that a browser would forget when it is closed. `expired` is for one whose time is over, which is not sent any more. The times are those of your time zone.
+| Column | Meaning |
+|---|---|
+| 1 | The domain. A leading period means that the cookie is also sent to subdomains |
+| 2 | The path |
+| 3 | The name |
+| 4 | The expiry time in local time, `session` for a session cookie, which has no expiry time, or `expired` |
+| 5 | `https` if the cookie is sent only over HTTPS or to the local host |
 
 ## Examples
 
-Log in to a site, and use the cookies that it gives:
+Log in to a site, and use the cookies that it sets:
 
 ```
 curl -c ~/.cookies -d user=ann https://example.com/login
@@ -40,32 +46,34 @@ curl -b ~/.cookies https://example.com/private
 cookies example.com
 ```
 
-`curl -c` and `wget --save-cookies` replace the whole file. To keep the cookies that are in it, give the file to `wget --load-cookies` too, or to `curl -b`. This alias in `.smshrc` always does:
+`curl -c` and `wget --save-cookies` overwrite the file. To preserve the existing cookies, also load the file, with `curl -b`, or with `wget --load-cookies` and `--keep-session-cookies`. This alias in `.smshrc` does so:
 
 ```
 alias curl='curl -b ~/.cookies -c ~/.cookies'
 ```
 
-Forget a site, or everything:
+Delete the cookies of a site, or all cookies:
 
 ```
 cookies -d example.com
 rm ~/.cookies
 ```
 
-Deleting a cookie does not log you out: for the site, the login goes on until it expires.
+Deleting a cookie does not end the session on the server.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The cookies were listed or deleted. Without a site, or with `-x`, this is so even if there are none |
-| 1 | There are none for the site, or none with the name, or the file could not be read or written |
-| 2 | The options were wrong |
+| 0 | Success. Without a site, or with `-x`, this includes finding no cookies |
+| 1 | No matching cookies were found, or the file could not be read or written |
+| 2 | An option was invalid |
 
-Some apps do not have this command. `help` lists it if it is there.
+## Availability
+
+Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), with its options `-b` and `-c`
-- [wget](help:wget), with `--load-cookies` and `--save-cookies`
+- [curl](help:curl), which reads and writes cookie files with `-b` and `-c`
+- [wget](help:wget), which does so with `--load-cookies` and `--save-cookies`

@@ -1,26 +1,24 @@
 # exec - apply redirections to the shell (no external exec)
 
-`exec`, with redirections and no command, changes where all further commands of the shell read and write.
+`exec` applies redirections to the current shell. They remain in effect for all subsequent commands.
 
 ```
 exec redirection ...
 ```
 
-In other shells, `exec` can also replace the shell by a program. smsh starts no programs: `exec name` fails, even if the name is that of a smsh command, and the script goes on.
+Redirections made in a subshell end with the subshell, and those made in a script run by name end with the script. Only standard input (0), standard output (1), and standard error (2) can be redirected.
 
-A redirection made in a subshell, in `( )`, ends with it. That of a script run by its name ends with the script.
-
-Only standard input, output and error can be redirected, which are 0, 1 and 2.
+In other shells, `exec command` replaces the shell with a program. smsh does not run programs, so `exec command` fails, and the script continues.
 
 ## Examples
 
-Write everything that a script prints to a file, errors too:
+Write all output of a script, including errors, to a file:
 
 ```
 exec >log.txt 2>&1
 ```
 
-Do so only for a part of it:
+Redirect only part of a script:
 
 ```
 (
@@ -30,16 +28,16 @@ Do so only for a part of it:
 )
 ```
 
-At the prompt, `exec >file` sends all that later commands print, except error messages, to the file, until you leave the shell or, in a terminal, type `exec >/dev/tty`. Use the second form there. `exec 2>file` hides the prompt too, and `exec <file` runs the commands in the file and then ends the shell.
+In an interactive shell, `exec >file` redirects the output of all subsequent commands. In a terminal, `exec >/dev/tty` restores it. `exec 2>file` also redirects the prompt. `exec <file` runs the commands in the file and then exits the shell.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The redirections are in place |
-| 1 | A file could not be opened, or what was redirected is not 0, 1 or 2 |
-| 127 | There was the name of a command, which is not run |
+| 0 | Success |
+| 1 | A file could not be opened, or the file descriptor is not 0, 1, or 2 |
+| 127 | A command was given |
 
 ## See Also
 
-- [eval](help:eval), which runs a text as a command
+- [eval](help:eval), which runs a string as a command

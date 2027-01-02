@@ -6,18 +6,14 @@
 unset [-fv] name ...
 ```
 
-Without an option, `unset` removes both the variable and the function with each name.
+Without an option, `unset` removes both the variable and the function with each name. To remove an alias, use `unalias`.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `-v` | Removes only variables |
-| `-f` | Removes only functions; with both options, `-f` counts |
-
-A variable that is removed is not exported any more either.
-
-To remove an alias, use `unalias`.
+| `-f` | Removes only functions. `-f` overrides `-v` |
 
 ## Examples
 
@@ -26,7 +22,7 @@ unset name
 unset -f greet
 ```
 
-Tell an unset variable from an empty one:
+Test whether a variable is unset, as opposed to empty:
 
 ```
 unset x
@@ -35,9 +31,9 @@ echo "${x-it is not set}"
 
 ## Exit Status
 
-It is 0, also if there was nothing with a name, and 2 if the options were wrong.
+The exit status is 0, even if a name does not exist, or 2 if an option was invalid.
 
 ## See Also
 
-- [export](help:export), which passes a variable on
-- [local](help:local), for variables that are gone at the end of a function
+- [export](help:export), which exports variables
+- [local](help:local), which declares variables that exist only in a function

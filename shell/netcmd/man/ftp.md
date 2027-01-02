@@ -1,61 +1,59 @@
 # ftp - transfer files to and from an FTP server
 
-`ftp` connects to a server, asks for your name and password, and then reads commands that list, get and send files.
+`ftp` connects to an FTP server, logs in, and runs commands that list and transfer files. The commands are read from standard input. With a URL, it downloads a single file instead.
 
 ```
 ftp [-ainpvV] [-P port] [[user@]host [port]]
 ftp [-av] [-P port] [-o file] ftp://host/path/file
 ```
 
-The second form gets one file and ends.
-
-> FTP encrypts nothing, not even the password. `ftp` cannot use the encrypted protocols FTPS and SFTP.
+> FTP is not encrypted. Anyone on the network path can read the files and the password. FTPS and SFTP are not supported.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | `-a` | Logs in as `anonymous` |
-| `-i` | Does not ask about each file of `mget`, `mput` and `mdelete` |
-| `-n` | Does not log in by itself. The command `user` does it |
-| `-v` | Prints what the server says. On a terminal `ftp` does this in any case, but not with a URL |
-| `-V` | Does not print it |
-| `-P port` | Connects to this port, instead of 21 |
-| `-o file` | Writes what a URL names to this file, or with `-o -` to standard output |
-| `-p` | Changes nothing, as transfers are always passive |
+| `-i` | Disables the confirmation prompts of `mget`, `mput` and `mdelete` |
+| `-n` | Disables the automatic login. Use the command `user` to log in |
+| `-v` | Shows the responses of the server. This is the default in a terminal, except with a URL |
+| `-V` | Does not show the responses of the server |
+| `-P port` | Connects to this port. The default is 21 |
+| `-o file` | With a URL, writes to this file. `-o -` writes to standard output |
+| `-p` | Uses passive mode, which is always used |
 
 ## Commands
 
-The start of a name is enough, if no other command has the same. Names with blanks need double quotes, as in `get "a b.txt"`.
+Commands can be abbreviated to any unique prefix. Enclose names that contain blanks in double quotation marks, as in `get "a b.txt"`.
 
 | Command | What it does |
 |---|---|
 | `open host [port]` | Connects to a server |
 | `user name [password]` | Logs in |
-| `close` | Ends the connection |
-| `quit`, `bye`, `exit` | Ends `ftp` |
-| `ls [name [file]]`, `dir` | Lists a directory, or writes the list to a file here |
-| `nlist [name [file]]` | Lists only the names |
-| `cd directory`, `cdup` | Changes the directory on the server, or goes to the one above |
-| `pwd` | Prints the directory on the server |
-| `lcd [directory]`, `lpwd` | Changes or prints the directory here, for `ftp` only and not for the shell. `lcd` alone goes to your home directory |
-| `get name [file]` | Gets a file; with `-` as the file, prints it |
-| `reget name [file]` | Gets the rest of a file of which there is a part, but not after `ascii` |
-| `put file [name]` | Sends a file |
-| `append file [name]` | Adds a file to one on the server |
-| `mget name ...`, `mput file ...` | Gets or sends several files. The names can be patterns such as `*.txt` |
-| `mdelete name ...` | Deletes several files on the server |
-| `delete name`, `rename old new` | Deletes or renames a file there |
-| `mkdir directory`, `rmdir directory` | Creates or removes a directory there |
-| `size name`, `modtime name` | Prints the size of a file there, or its time in UTC, such as `20270131120000` |
-| `binary`, `ascii` | Transfers files as they are, which `ftp` does at first, or as text, with the ends of lines changed |
-| `prompt` | Turns the questions of `mget`, `mput` and `mdelete` on or off. In a script there are none |
-| `verbose` | Turns on or off what the server says |
-| `status` | Prints the settings |
-| `quote command ...` | Sends a command of the protocol |
-| `help [command]` | Lists the commands, or says what one does |
+| `close` | Closes the connection |
+| `quit`, `bye`, `exit` | Exits `ftp` |
+| `ls [name [file]]`, `dir` | Lists a remote directory, or writes the list to a local file |
+| `nlist [name [file]]` | The same, but lists only the names |
+| `cd directory`, `cdup` | Changes the remote directory, or changes to its parent |
+| `pwd` | Prints the remote directory |
+| `lcd [directory]`, `lpwd` | Changes or prints the local directory, which is initially the current directory of the shell. Without an argument, `lcd` changes to the home directory. The shell is not affected |
+| `get name [file]` | Downloads a file. If the local file is `-`, prints it |
+| `reget name [file]` | Resumes the download of a partial file. Not available in ASCII mode |
+| `put file [name]` | Uploads a file |
+| `append file [name]` | Appends a local file to a remote file |
+| `mget name ...`, `mput file ...` | Downloads or uploads several files. The names can be patterns such as `*.txt` |
+| `mdelete name ...` | Deletes several remote files |
+| `delete name`, `rename old new` | Deletes or renames a remote file |
+| `mkdir directory`, `rmdir directory` | Creates or removes a remote directory |
+| `size name`, `modtime name` | Prints the size of a remote file, or its modification time in UTC, such as `20270131120000` |
+| `binary`, `ascii` | Sets the transfer mode. Binary mode, the default, does not change files. ASCII mode converts line endings |
+| `prompt` | Toggles the confirmation prompts of `mget`, `mput` and `mdelete`. There are none in a script |
+| `verbose` | Toggles the output of server responses |
+| `status` | Prints the current settings |
+| `quote command ...` | Sends an FTP protocol command, such as `SITE CHMOD 600 notes.txt` |
+| `help [command]` | Lists the commands, or describes one |
 
-`^C` ends `ftp`, and not only a transfer.
+`^C` exits `ftp`, not only the current transfer.
 
 ## Examples
 
@@ -65,7 +63,7 @@ ftp -a ftp.example.com
 ftp ftp://ftp.example.com/pub/notes.txt
 ```
 
-After the first, you could type
+An interactive session could contain these commands:
 
 ```
 ls
@@ -75,7 +73,7 @@ put report.pdf
 bye
 ```
 
-Send a file from a script:
+Upload a file from a script:
 
 ```
 ftp -n ftp.example.com <<END
@@ -84,33 +82,39 @@ put report.pdf
 END
 ```
 
-If a command in a script fails, `ftp` still carries out those after it.
+If a command in a script fails, `ftp` continues with the next one.
 
-## Logging In
+## Authentication
 
-If the file `.netrc` in your home directory has the host, `ftp` takes the name and the password from there, and does not ask. This is such a line:
+`ftp` takes the user name and password from the first of these that applies:
+
+1. The option `-a`, which logs in as `anonymous`.
+2. An entry for the host in the file `.netrc` in the home directory. With `user@host`, the entry must be for the same user.
+3. A prompt. In a script, `ftp` reads the name from the first line of the input and the password from the second, or only the password if the name is given as `user@host`.
+
+This is an entry in `.netrc`:
 
 ```
 machine ftp.example.com login ann password secret
 ```
 
-In a script without `-n`, `-a` and a line in `.netrc`, the first line of the input is the name, and the second the password. With `user@host`, the first line is the password.
+With a URL, `ftp` does not prompt. The name and password can be part of the URL, as in `ftp://ann:secret@host/file`. Otherwise, they are taken from `.netrc`, or the login is anonymous.
 
-With a URL, `ftp` asks nothing. The name and the password can both be in it, as in `ftp://ann:secret@host/file`. If they are not, `ftp` takes them from `.netrc`, or else logs in as `anonymous`.
-
-The path of a URL starts in the directory where you are after the login. For one that starts at `/`, write two: `ftp://host//pub/file`.
+The path of a URL is relative to the login directory. For an absolute path, use two slashes, as in `ftp://host//pub/file`.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well, or the commands were typed on a terminal |
-| 1 | A command from a file or a pipe failed, or the file of a URL was not transferred, or there was no connection, or `ftp` could not log in by itself |
-| 2 | The options or the URL were wrong |
-| 130 | `^C` ended it |
+| 0 | Success. An interactive session returns 0 even if commands failed |
+| 1 | The connection, the login, a transfer from a URL, or a command in a script failed |
+| 2 | An option or the URL was invalid |
+| 130 | Interrupted by `^C` |
 
-Some apps do not have this command. `help` lists it if it is there.
+## Availability
+
+Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [curl](help:curl), which gets and sends files with FTP too
+- [curl](help:curl), which also transfers files with FTP

@@ -1,14 +1,14 @@
-# open - show files, or open links
+# open - open files or URLs in the app
 
-`open` gives a file or a link to the app that smsh runs in, which shows it or passes it on to another app.
+`open` opens files and URLs in the app that smsh runs in, which shows them or passes them to another app.
 
 ```
-open file-or-link ...
+open file-or-url ...
 ```
 
-What starts like a link, such as `https:` or `mailto:`, is one, unless there is a file with that name. `file:///path` is the file itself. Which files can be shown, and how, depends on the app. `open` does not wait until you have closed them.
+An argument that starts with a URL scheme, such as `https:` or `mailto:`, is a URL, unless a file with that name exists. `file:///path` refers to the file itself. The app determines which types of files can be shown. `open` does not wait until they are closed.
 
-There are no options, so the `-a` of macOS, which chooses an app, does not work.
+There are no options; `-a`, which selects an app in macOS, is not supported.
 
 ## Examples
 
@@ -18,7 +18,7 @@ open report.pdf notes.txt
 open https://go.dev
 ```
 
-Show what a command prints:
+Show the output of a command in the app:
 
 ```
 help >commands.txt && open commands.txt
@@ -28,13 +28,15 @@ help >commands.txt && open commands.txt
 
 | Status | Meaning |
 |---|---|
-| 0 | Everything was shown |
-| 1 | Something does not exist or could not be shown, and the others were |
-| 2 | There was no argument, or an option |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | A file does not exist or could not be shown. The others are still shown |
+| 2 | There was no argument, or an option was given |
+| 130 | Interrupted by `^C` |
 
-The program `smsh`, which runs in a terminal, does not have this command. In an app, `help` lists it if it is there.
+## Availability
+
+Only some apps have this command. `help` lists it if it is available. The program `smsh`, which runs in a terminal, does not have it.
 
 ## See Also
 
-- [more](help:more), which shows a text in the terminal
+- [more](help:more), which shows text in the terminal

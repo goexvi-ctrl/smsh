@@ -1,30 +1,31 @@
 # continue - continue the next loop iteration
 
-`continue` skips the rest of this round of a loop, and begins the next.
+`continue` starts the next iteration of a `for`, `while` or `until` loop, and skips the remaining commands of the current one.
 
 ```
 continue [n]
 ```
 
-With a number, `continue` ends the loops inside the `n`-th one, counted from the inside, and goes on with that: `continue 2` begins the next round of the loop around this one. A number larger than that of the loops means the outermost.
+With a number, `continue` starts the next iteration of the `n`-th enclosing loop: `continue 2` terminates the current loop and continues the one around it. If there are fewer than `n` loops, the outermost loop is continued.
 
-Outside a loop, `continue` does nothing. In a function it then goes on with the loop that the function was called in, if there is one. In a subshell, such as `( continue )` or a part of a pipe that is not the last, it has no effect on a loop outside of it.
+Outside a loop, `continue` has no effect. In a function, it also continues a loop from which the function was called. In a subshell, it cannot continue a loop outside the subshell.
 
 ## Examples
 
-Leave out the empty files:
+Skip empty files:
 
 ```
 for f in *; do
     [ -s "$f" ] || continue
-    echo "$f has something in it"
+    echo "$f is not empty"
 done
 ```
 
 ## Exit Status
 
-It is 0. What is not a number, or is less than 1, counts as 1.
+The exit status is always 0. An invalid number is treated as 1.
 
 ## See Also
 
-- [break](help:break), which leaves the loop
+- [break](help:break), which terminates a loop
+- [for](help:for) and [while](help:while), which describe the loops

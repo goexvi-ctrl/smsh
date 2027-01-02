@@ -1,23 +1,21 @@
 # rm - remove files
 
-`rm` removes files, and with `-r` directories with everything in them.
+`rm` removes files and, with `-r`, directories and their contents.
 
 ```
 rm [-fRr] file ...
 ```
 
-> What is removed is gone: there is no trash, and `rm` does not ask. It has no option `-i` to do so.
+> Files are removed permanently and without confirmation. There is no `-i`.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-r`, `-R` | Removes directories too, and all that is in them |
-| `-f` | Prints no message and does not fail if a file does not exist |
+| `-r`, `-R` | Removes directories and their contents |
+| `-f` | Ignores files that do not exist. Other errors are still reported |
 
-All other failures are errors with `-f` too, for instance if you may not remove a file, or if it is a directory and there is no `-r`.
-
-Of a symbolic link, `rm` removes the link, and not the file that it leads to. It refuses to remove the directories `.` and `..` themselves.
+`rm` removes a symbolic link, not its target. It refuses to remove `.` and `..`.
 
 ## Examples
 
@@ -27,7 +25,7 @@ rm -r build
 rm -f *.tmp
 ```
 
-Look first at what a pattern means:
+Check which files a pattern matches before removing them:
 
 ```
 echo *.txt
@@ -43,11 +41,11 @@ rm -- -x
 
 | Status | Meaning |
 |---|---|
-| 0 | Everything was removed; with `-f`, also if a file did not exist |
-| 1 | Something could not be removed, and the rest was; or no file was given, without `-f` |
-| 2 | The options were wrong |
-| 130 | `^C` ended it |
+| 0 | Success |
+| 1 | A file could not be removed, or no file was named without `-f`. The others are still removed |
+| 2 | An option was invalid |
+| 130 | Interrupted by `^C` |
 
 ## See Also
 
-- [rmdir](help:rmdir), which removes only directories that are empty
+- [rmdir](help:rmdir), which removes only empty directories

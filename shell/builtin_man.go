@@ -21,8 +21,8 @@ func init() {
 //go:embed man/*.md
 var ownPages embed.FS
 
-// pageNames has the names of the pages, and so of their files, for the commands for
-// which that is not their own name.
+// pageNames has the names of the pages, and so of their files, for the commands and
+// reserved words for which that is not their own name.
 var pageNames = map[string]string{
 	":": "colon", // Go neither embeds a file ":.md" nor allows one in a module
 
@@ -30,6 +30,16 @@ var pageNames = map[string]string{
 	".":       "source",
 	"[":       "test",
 	"typeset": "local",
+
+	// These are words of a statement that has a page.
+	"then":  "if",
+	"elif":  "if",
+	"else":  "if",
+	"fi":    "if",
+	"do":    "for",
+	"done":  "for",
+	"until": "while",
+	"esac":  "case",
 }
 
 // manuals are where man looks for a page, in this order.
@@ -124,7 +134,8 @@ func (s *Shell) manPage(name string) (string, error) {
 	return "", fs.ErrNotExist
 }
 
-// manNames are the names that start with prefix of the commands with a page.
+// manNames are the names that start with prefix of the commands and reserved words
+// with a page.
 func manNames(prefix string) choices {
 	c := choices{}
 	for _, pages := range manuals {

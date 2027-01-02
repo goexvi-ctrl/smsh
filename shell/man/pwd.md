@@ -1,6 +1,6 @@
 # pwd - print the working directory
 
-`pwd` prints the absolute name of the current directory.
+`pwd` prints the absolute path of the current directory.
 
 ```
 pwd [-LP]
@@ -10,27 +10,25 @@ pwd [-LP]
 
 | Option | What it does |
 |---|---|
-| `-P` | Prints the name without symbolic links |
-| `-L` | Prints the name with the links that `cd` went through. This is what `pwd` does without an option; if both are given, `-P` counts |
-
-The variable `PWD` has the same name as `pwd` prints without an option.
+| `-L` | Prints the logical path, which includes the symbolic links that `cd` followed. This is the default, and the value of the variable `PWD` |
+| `-P` | Prints the physical path, without symbolic links. `-P` overrides `-L` |
 
 ## Examples
 
 ```
 pwd
 pwd -P
-here=$(pwd)
+dir=$(pwd)
 ```
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The name was printed |
-| 1 | The name could not be found out |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The path could not be determined |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [cd](help:cd), which changes the directory
+- [cd](help:cd), which changes the current directory

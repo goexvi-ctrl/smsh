@@ -1,39 +1,42 @@
 # fold - break long lines
 
-`fold` breaks the lines that are longer than a width.
+`fold` reads the named files, or standard input if no files are named, and writes the contents to standard output, with lines longer than a maximum width broken into several. It does not join short lines.
 
 ```
 fold [-bs] [-w width] [file ...]
 ```
 
-Without a file, or for a file named `-`, `fold` reads standard input. It adds line breaks, and never joins lines.
+A file named `-` is standard input.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-w width` | Makes the lines at most this long, instead of 80. The number is from 1 to 1000000 |
-| `-s` | Breaks a line after a blank, if there is one in it, so that words stay whole |
-| `-b` | Counts bytes, instead of the columns that the characters take on the screen |
+| `-w width` | Sets the maximum width, from 1 to 1000000. The default is 80 |
+| `-s` | Breaks lines after the last blank within the width, if there is one, instead of within a word |
+| `-b` | Counts bytes instead of display columns |
 
-The short form `-60` for the width does not exist.
+The short form `-60` of other systems is not supported.
 
 ## Examples
 
 ```
 fold -s -w 60 letter.txt
-fold -w 1 word.txt
 ```
 
-The second prints each character on its own line.
+Print each character on its own line:
+
+```
+fold -w 1 word.txt
+```
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be read, and the others were printed; or the output could not be written |
-| 2 | The options or the width were wrong |
+| 0 | Success |
+| 1 | A file could not be read, or the output could not be written. The other files are still written |
+| 2 | An option or the width was invalid |
 
 ## See Also
 

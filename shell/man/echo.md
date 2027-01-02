@@ -1,6 +1,6 @@
 # echo - write arguments to standard output
 
-`echo` prints its arguments with a space between them, and a new line at the end.
+`echo` writes its arguments to standard output, separated by spaces and followed by a newline.
 
 ```
 echo [-n] [-e] [-E] [argument ...]
@@ -10,39 +10,39 @@ echo [-n] [-e] [-E] [argument ...]
 
 | Option | What it does |
 |---|---|
-| `-n` | Leaves out the new line at the end |
-| `-e` | Replaces the escapes in the table below |
-| `-E` | Leaves them as they are, which is what `echo` does without an option |
+| `-n` | Omits the trailing newline |
+| `-e` | Interprets the escape sequences below |
+| `-E` | Does not interpret escape sequences, which is the default |
 
-`-ne` and `-en` stand for both. What looks like an option but is none of these is printed, and so is `--`.
+`-n` and `-e` can be combined, as `-ne` or `-en`. Any other argument, such as `--`, is printed.
 
-| Escape | What it becomes |
+| Sequence | Meaning |
 |---|---|
-| `\n`, `\t`, `\r` | A new line, a tab, a carriage return |
-| `\a`, `\b`, `\e` | A bell, a backspace, an escape character |
-| `\f`, `\v` | A form feed, a vertical tab |
-| `\\` | A backslash |
-| `\0101` | The byte with this octal number, of up to three digits after the 0 |
-| `\x41` | The byte with this hexadecimal number, of one or two digits |
-| `\c` | Nothing, and ends the output there, without a new line |
+| `\n`, `\t`, `\r` | Newline, tab, carriage return |
+| `\a`, `\b`, `\e` | Alert (bell), backspace, escape |
+| `\f`, `\v` | Form feed, vertical tab |
+| `\\` | Backslash |
+| `\0101` | The byte with this octal value, of up to three digits after the 0 |
+| `\x41` | The byte with this hexadecimal value, of one or two digits |
+| `\c` | Ends the output, without a newline |
 
 ## Examples
 
 ```
 echo Hello, world
-echo -n 'no new line here'
+echo -n 'no newline'
 echo -e 'name\tage'
 echo "$file"
 ```
 
-Quote a variable, as in the last line. Without the quotation marks the shell splits its value at blanks and expands a `*` in it.
+Quote variables, as in the last example. Otherwise, the shell splits the value into words and expands patterns in it.
 
-To print a text that could be `-n` or another option, use `printf '%s\n' "$text"`.
+To print a string that could be an option, such as `-n`, use `printf '%s\n' "$text"`.
 
 ## Exit Status
 
-It is 0, and 1 if the output could not be written.
+The exit status is 0, or 1 if the output could not be written.
 
 ## See Also
 
-- [printf](help:printf), which prints by a format
+- [printf](help:printf), which prints formatted output

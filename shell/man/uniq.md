@@ -1,24 +1,24 @@
 # uniq - filter adjacent duplicate lines
 
-`uniq` prints one of several equal lines that follow each other.
+`uniq` reads the named files, or standard input if no files are named, and writes the lines to standard output, with each run of identical lines reduced to one.
 
 ```
 uniq [-cdu] [file ...]
 ```
 
-Without a file, or for a file named `-`, `uniq` reads standard input. Equal lines that are not next to each other all stay, so mostly the input is sorted first.
+A file named `-` is standard input. Only adjacent duplicates are detected, so the input is usually sorted first.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-c` | Prints before each line how many times it was there |
-| `-d` | Prints only lines that were there several times, each once |
-| `-u` | Prints only lines that were there once |
+| `-c` | Prefixes each line with the number of times it occurred |
+| `-d` | Prints only lines that are repeated, once each |
+| `-u` | Prints only lines that are not repeated |
 
-`-d` and `-u` together print nothing. There is no `-i` to ignore case, and no `-f` or `-s` to skip the start of each line.
+The options `-f`, `-i` and `-s` are not supported.
 
-> All names are files to read. In other systems, the second is the file to write; here, redirect the output, as in `uniq names.txt >once.txt`.
+> Unlike in other systems, a second file name is another input file, not the output file.
 
 ## Examples
 
@@ -27,7 +27,7 @@ sort names.txt | uniq
 sort names.txt | uniq -d
 ```
 
-Count equal lines, and print the most frequent first:
+Count identical lines, most frequent first:
 
 ```
 sort names.txt | uniq -c | sort -rn
@@ -37,10 +37,10 @@ sort names.txt | uniq -c | sort -rn
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | A file could not be read, and the others were |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | A file could not be read. The others are still processed |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [sort](help:sort), of which `sort -u` prints each line once too
+- [sort](help:sort), which also removes duplicates with `-u`

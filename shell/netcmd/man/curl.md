@@ -1,14 +1,14 @@
-# curl - transfer what a URL names
+# curl - transfer data to or from a URL
 
-`curl` gets what a URL names, and prints it or writes it to a file. It can also send data and files.
+`curl` transfers data to or from a server, using HTTP, HTTPS, or FTP. It writes the data received to standard output, or to a file.
 
 ```
 curl [option ...] url ...
 ```
 
-A URL starts with `https://`, `http://` or `ftp://`. Without one of these, `curl` takes `ftp://` if the name of the host begins with `ftp.`, and otherwise `http://`. Put a URL with a `?` or an `&` in quotation marks. Options can stand before and after the URLs.
+If a URL has no scheme, `curl` uses `ftp://` if the host name starts with `ftp.`, and otherwise `http://`. Quote URLs that contain `?` or `&`. Options and URLs can be given in any order.
 
-An error page of a server is printed like any other, with status 0. In a script, use `-f`, so that it is a failure.
+> By default, an HTTP error such as 404 is not a failure: `curl` prints the error page and returns status 0. Use `-f` in scripts.
 
 ## Examples
 
@@ -20,13 +20,13 @@ curl -o page.html https://example.com/
 curl -LO https://example.com/files/notes.txt
 ```
 
-Write a script that stops if the download fails:
+Exit a script if a download fails:
 
 ```
 curl -fsSL -o data.csv https://example.com/data.csv || exit
 ```
 
-Go on with a download that was interrupted:
+Resume an interrupted download:
 
 ```
 curl -C - -O https://example.com/big.zip
@@ -40,176 +40,185 @@ curl --json '{"name": "Ann"}' https://example.com/items
 curl -F photo=@cat.jpg https://example.com/upload
 ```
 
-Print only the status that the server answers with:
+Print only the HTTP status code:
 
 ```
 curl -s -o /dev/null -w '%{http_code}\n' https://example.com/
 ```
 
-List a directory on an FTP server, and send a file to it:
+List a directory on an FTP server, and upload a file to it:
 
 ```
 curl ftp://ftp.example.com/pub/
 curl -T notes.txt -u ann ftp://ftp.example.com/docs/
 ```
 
-## Options for the Output
+## Output Options
 
 | Option | What it does |
 |---|---|
-| `-o file`, `--output` | Writes to this file. The first `-o` or `-O` is for the first URL, the second for the second, and so on |
-| `-O`, `--remote-name` | Writes to a file with the name at the end of the URL |
-| `--remote-name-all` | Does so for all URLs |
-| `--output-dir directory` | Puts the files of `-o` and `-O` there |
-| `--create-dirs` | Creates the directories for the files |
-| `-C offset`, `--continue-at` | Goes on at this byte, or with `-C -` where the file ends |
-| `-R`, `--remote-time` | Gives the file the time that it has on the server |
-| `-i`, `--include` | Prints the headers of the answer too |
-| `-I`, `--head` | Prints only the headers |
-| `-D file`, `--dump-header` | Writes the headers to this file |
-| `-w format`, `--write-out` | Prints this at the end of each transfer; see [below](help:curl#variables-of-w) |
-| `-f`, `--fail` | Fails with status 22 if the server answers with an error, such as 404, and does not print the answer |
-| `--fail-with-body` | Does the same, but prints the answer |
-| `-s`, `--silent` | Prints no progress and no errors |
-| `-S`, `--show-error` | Prints errors although there is `-s` |
-| `--no-progress-meter` | Prints no progress, but errors. There is progress only on a terminal in any case, and only with `-o` or `-O` |
-| `-v`, `--verbose` | Prints the headers in both directions, to standard error |
+| `-o file`, `--output` | Writes to this file. With several URLs, the first `-o` or `-O` applies to the first URL, and so on |
+| `-O`, `--remote-name` | Writes to a file with the last component of the URL as its name |
+| `--remote-name-all` | Applies `-O` to all URLs |
+| `--output-dir directory` | Creates the files of `-o` and `-O` in this directory |
+| `--create-dirs` | Creates missing directories for the output files |
+| `-C offset`, `--continue-at` | Resumes the transfer at this byte offset. `-C -` uses the size of the existing file |
+| `-R`, `--remote-time` | Sets the modification time of the file to that of the remote file |
+| `-i`, `--include` | Includes the response headers in the output |
+| `-I`, `--head` | Requests and prints only the headers |
+| `-D file`, `--dump-header` | Writes the response headers to this file |
+| `-w format`, `--write-out` | Prints information after each transfer; see [Write-Out Variables](help:curl#write-out-variables) |
+| `-f`, `--fail` | Fails with status 22 on an HTTP error, without printing the response |
+| `--fail-with-body` | The same, but prints the response |
+| `-s`, `--silent` | Suppresses the progress meter and error messages |
+| `-S`, `--show-error` | With `-s`, prints error messages |
+| `--no-progress-meter` | Suppresses only the progress meter, which is shown in a terminal with `-o` or `-O` |
+| `-v`, `--verbose` | Prints the request and response headers to standard error |
 
-For `-o`, `-D` and `-c`, the file `-` is standard output. On a terminal, `curl` does not print what is no text, such as a picture, and fails with status 23; `-o -` prints it all the same.
+For `-o`, `-D` and `-c`, the file `-` is standard output. `curl` refuses to print binary data to a terminal, and fails with status 23, unless `-o -` is given.
 
-## Options for the Request
+## Request Options
 
 | Option | What it does |
 |---|---|
-| `-L`, `--location` | Goes on to the address to which the server redirects |
-| `--max-redirs number` | Follows at most this many redirections, instead of 50; -1 is any number |
-| `-d data`, `--data` | Sends this data by POST, as a form does. Several are joined with an `&`. `@file` is what is in the file, without its new lines, and `@-` is standard input |
-| `--data-binary data` | Does the same, and keeps the new lines of a file |
-| `--data-raw data` | Does the same, and an `@` is nothing special |
-| `--data-urlencode data` | Does the same, and encodes the text, which is `text`, `name=text`, `@file` or `name@file`. A text with an `=` or `@` in it is written `=text` |
-| `-G`, `--get` | Puts the data into the URL, and does not use POST |
-| `--json data` | Sends JSON by POST. The data can be `@file` |
-| `-F name=value`, `--form` | Sends a form with files. The value can be `@file`, or `<file` for its text, with `;type=` and `;filename=` after it |
-| `--form-string name=value` | Does the same, with a value that is only text |
-| `-T file`, `--upload-file` | Sends this file, by PUT or FTP. If the URL ends with a `/`, the name of the file is added to it. `-T -` is standard input |
-| `-a`, `--append` | Adds to the file on the server, with `-T` and FTP |
-| `-X method`, `--request` | Uses this method, such as DELETE |
-| `-H 'Name: value'`, `--header` | Sends this header. `-H 'Name:'` takes one away |
-| `-A name`, `--user-agent` | Sends this as the `User-Agent` |
-| `-e url`, `--referer` | Sends this as the `Referer` |
-| `-r range`, `--range` | Gets only these bytes, such as `0-99` |
+| `-L`, `--location` | Follows redirects |
+| `--max-redirs number` | Sets the maximum number of redirects. The default is 50, and -1 is unlimited |
+| `-d data`, `--data` | Sends form data with POST. Several `-d` are joined with `&`. `@file` sends the contents of a file without its newlines, and `@-` those of standard input |
+| `--data-binary data` | The same, but preserves newlines |
+| `--data-raw data` | The same, but `@` has no special meaning |
+| `--data-urlencode data` | URL-encodes the data, including the newlines of a file, and sends it like `-d`. The data is `text`, `=text`, `name=text`, `@file`, or `name@file`. Use `=text` if the text contains an `=` or `@` |
+| `-G`, `--get` | Appends the data to the URL as a query, instead of using POST |
+| `--json data` | Sends JSON with POST. The data can be `@file` |
+| `-F name=value`, `--form` | Sends a multipart form. The value can be `@file` to upload a file, or `<file` to use its contents as text, followed by `;type=` and `;filename=` |
+| `--form-string name=value` | The same, but the value is used literally |
+| `-T file`, `--upload-file` | Uploads a file with PUT or FTP. If the URL ends with a `/`, the name of the file is appended. `-T -` uploads standard input |
+| `-a`, `--append` | With `-T` and FTP, appends to the remote file |
+| `-X method`, `--request` | Uses this HTTP method, such as DELETE |
+| `-H 'Name: value'`, `--header` | Adds or replaces a request header. `-H 'Name:'` removes it |
+| `-A name`, `--user-agent` | Sets the `User-Agent` header |
+| `-e url`, `--referer` | Sets the `Referer` header |
+| `-r range`, `--range` | Requests a byte range, such as `0-99` |
 | `-l`, `--list-only` | Lists only the names in an FTP directory |
-| `--url url` | Is the same as the URL alone |
+| `--url url` | Specifies a URL, the same as an argument |
 
-Only one of `-I`, `-d`, `-F` and `-T` can be used, but `-I` goes with `-G -d`. `-C` goes neither with `-r` nor with `-T`.
+`-I`, `-d`, `-F` and `-T` are mutually exclusive, except that `-I` can be combined with `-G -d`. `-C` cannot be combined with `-r` or `-T`.
 
-## Options for Logins and Cookies
-
-| Option | What it does |
-|---|---|
-| `-u user:password`, `--user` | Logs in. Without the password, `curl` asks for it on the terminal |
-| `-n`, `--netrc` | Takes the user and the password from the file `.netrc` in your home directory |
-| `--location-trusted` | Does what `-L` does, and gives the password and the cookies of `-b name=value` to the other servers too |
-| `-b data`, `--cookie` | Sends these cookies, if the data has an `=`, as in `name=value`. Otherwise the data is the name of a file with cookies |
-| `-c file`, `--cookie-jar` | Writes all cookies to this file at the end, and replaces what was in it |
-| `-j`, `--junk-session-cookies` | Leaves out the cookies in the file of `-b` that are only for a session |
-
-To keep the cookies from one `curl` to the next, give the same file to `-b` and `-c`. The command [cookies](help:cookies) shows what is in it. Without `-b` and `-c`, `curl` keeps no cookies, not even for a redirection; `-b ''` keeps them until this `curl` ends.
-
-A URL can have the user and the password in it too, as in `https://ann:secret@example.com/`. The only way to log in is Basic.
-
-## Options for the Connection
+## Authentication and Cookies
 
 | Option | What it does |
 |---|---|
-| `-m seconds`, `--max-time` | Ends each transfer after this time, or with `--retry` each try |
-| `--connect-timeout seconds` | Gives up if there is no connection after this time, instead of 5 minutes |
-| `--retry number` | Tries again up to this many times if the server is busy or does not answer in time |
-| `--retry-delay seconds` | Waits that long before each new try, instead of 1 second, then 2, 4 and so on, or as long as the server says |
-| `--retry-connrefused` | With `--retry`, tries again also if nothing answers at the address |
-| `--retry-all-errors` | With `--retry`, tries again after any error. An answer such as 404 is one only with `-f` |
+| `-u user:password`, `--user` | Sets the user name and password. Without a password, `curl` prompts for it |
+| `-n`, `--netrc` | Reads the user name and password from the file `.netrc` in the home directory |
+| `--location-trusted` | Follows redirects like `-L`, and also sends the password and the cookies of `-b name=value` if the scheme, host, or port changes |
+| `-b data`, `--cookie` | Sends cookies. Data that contains an `=` is a list of cookies, such as `name=value`. Otherwise, it is the name of a cookie file |
+| `-c file`, `--cookie-jar` | Writes all cookies to this file at the end, and overwrites it |
+| `-j`, `--junk-session-cookies` | Ignores the session cookies in the file of `-b` |
+
+Only HTTP Basic authentication is supported. The user name and password can also be part of the URL, as in `https://ann:secret@example.com/`.
+
+To preserve cookies between commands, use the same file with `-b` and `-c`. The command [cookies](help:cookies) lists its contents. Unless `-c` or `-b` with a file is given, cookies that a server sets are ignored, even during a redirect. `-b ''` enables them for a single command.
+
+## Connection Options
+
+| Option | What it does |
+|---|---|
+| `-m seconds`, `--max-time` | Sets the maximum time for each transfer, or with `--retry` for each attempt |
+| `--connect-timeout seconds` | Sets the maximum time to connect. The default is 5 minutes |
+| `--retry number` | Retries a transfer up to this many times after a timeout or a temporary server error |
+| `--retry-delay seconds` | Waits this long between attempts. The default is the time that the server requests, or 1 second, doubled after each attempt |
+| `--retry-connrefused` | With `--retry`, also retries if the connection is refused |
+| `--retry-all-errors` | With `--retry`, retries after any error. This includes HTTP errors only with `-f` |
 | `-x url`, `--proxy` | Uses this proxy |
-| `--noproxy list` | Uses no proxy for these hosts, with commas between them |
-| `-k`, `--insecure` | Does not check the certificate of the server, which can then be anyone |
-| `--cacert file` | Trusts the certificates in this file, and not those of the system |
-| `--proto list` | Allows only these protocols. The list begins with an `=`, as in `--proto =https,http` |
-| `--compressed` | Asks for a compressed answer, and expands it |
+| `--noproxy list` | Does not use a proxy for these hosts, separated by commas |
+| `-k`, `--insecure` | Does not verify the certificate of the server, which makes the connection insecure |
+| `--cacert file` | Verifies certificates with those in this file, instead of those of the system |
+| `--proto list` | Allows only these protocols. The list starts with an `=`, as in `--proto =https,http` |
+| `--compressed` | Requests a compressed response, and decompresses it |
 | `--http1.1` | Does not use HTTP/2 |
 | `-4`, `--ipv4` | Uses only IPv4 |
 | `-6`, `--ipv6` | Uses only IPv6 |
 
-`--retry` does not try again after a part of the answer has been printed. With `-o` or `-O` it does, and starts the file again.
+`--retry` does not retry if part of the response was already printed. With `-o` or `-O`, it retries and overwrites the file, but not with `-C`.
 
-`-#` (`--progress-bar`), `-g` (`--globoff`), `-N` (`--no-buffer`) and `--tlsv1.2` are accepted and change nothing, as `curl` always does what they say. `--data-ascii` is another name of `-d`.
+Without `-x`, `curl` uses the proxies in the variables `http_proxy`, `https_proxy` and `all_proxy`, except for the hosts in `no_proxy` and for the local host. Uppercase names are also recognized, except `HTTP_PROXY`. Proxies are not used for FTP.
 
-Without `-x`, the proxies are those in the variables `http_proxy`, `https_proxy` and `all_proxy`, except for the hosts in `no_proxy`, and for `localhost` and `127.0.0.1`. All but `http_proxy` can be written in capitals too. With FTP, `curl` uses no proxy, not even that of `-x`.
+For compatibility, `-#` (`--progress-bar`), `-g` (`--globoff`), `-N` (`--no-buffer`) and `--tlsv1.2` are accepted and ignored, and `--data-ascii` is the same as `-d`.
 
 ## FTP
 
-The URL of a directory ends with a `/`. The path starts in the directory where you are after the login; for one that starts at `/`, write two, as in `ftp://ftp.example.com//pub/`. Without `-u`, `-n` or a user in the URL you log in as `anonymous`.
+> FTP is not encrypted. Anyone on the network path can read the data and the password.
 
-`-d`, `-F`, `-r` and `-X` are not for FTP, and fail with status 2. `-i` and `-D` do nothing, and `-I` prints the time and the size of a file.
+A URL that ends with a `/` is a directory. The path is relative to the login directory. For an absolute path, use two slashes, as in `ftp://ftp.example.com//pub/`. Without a user name, the login is anonymous.
 
-> FTP encrypts nothing, not even the password.
+`-d`, `-F`, `-r` and `-X` are invalid for FTP. `-i` and `-D` are ignored. `-I` prints the modification time and size of a file.
 
-## Variables of -w
+## Write-Out Variables
 
-In the format of `-w`, `\n` is a new line, `\r` a carriage return, `\t` a tab, and `%%` a percent sign. `-w @file` takes the format from a file. These variables are replaced, written as `%{http_code}`:
+The format of `-w` can contain the escape sequences `\n`, `\r` and `\t`, `%%` for a percent sign, and variables such as `%{http_code}`. `-w @file` reads the format from a file.
 
-| Variables | What they are |
+| Variable | Value |
 |---|---|
-| `http_code`, `response_code` | The status that the server answered with, or the last code of an FTP server |
-| `content_type`, `http_version`, `scheme`, `method` | The type of the content, the version of HTTP, the protocol and the method |
-| `url`, `url_effective` | The URL you gave, and the one that the answer came from |
-| `num_redirects`, `redirect_url` | How many redirections were followed, and the address of one that was not |
-| `filename_effective` | The file that was written |
-| `remote_ip`, `remote_port` | The address of the server |
-| `size_download`, `size_upload`, `size_header` | The bytes received, sent, and in the headers |
-| `speed_download` | The bytes received in a second |
-| `time_namelookup`, `time_connect`, `time_appconnect`, `time_starttransfer`, `time_total` | The seconds from the start until the host was found, connected, encrypted, began to answer, and was done |
-| `exitcode`, `errormsg` | The status of `curl` for this transfer, and its message |
+| `http_code`, `response_code` | The HTTP status code, or the last FTP reply code |
+| `content_type` | The type of the content |
+| `http_version`, `scheme`, `method` | The HTTP version, the protocol, and the HTTP method |
+| `url`, `url_effective` | The URL requested, and the final URL after redirects |
+| `num_redirects`, `redirect_url` | The number of redirects followed, and the target of a redirect that was not followed |
+| `filename_effective` | The name of the output file |
+| `remote_ip`, `remote_port` | The IP address and port of the server |
+| `size_download`, `size_upload`, `size_header` | The number of bytes received, sent, and in the headers |
+| `speed_download` | The average download speed in bytes per second |
+| `time_namelookup` | The time in seconds from the start until the host name was resolved |
+| `time_connect` | The time until the TCP connection was established |
+| `time_appconnect` | The time until the TLS connection was established |
+| `time_starttransfer` | The time until the first byte was received |
+| `time_total` | The total time |
+| `exitcode`, `errormsg` | The exit status and error message of the transfer |
 
 ## Differences From Other Systems
 
-- `{a,b}` and `[1-9]` in a URL are nothing special.
-- There is no file `.curlrc`.
-- Options that are not on this page do not exist, such as `--help`, `-J`, `-K`, `-z`, `--cert`, `--limit-rate` and `--resolve`. `curl` then lists its options, and fails with status 2.
-- `-H @file` does not read headers from a file, but is an error.
-- Headers are printed sorted by name, with capitals as in `Content-Type`, and without a carriage return at the end of the line. `size_header` counts them like that.
-- After a redirection to another server, the cookies of `-b name=value` are not sent, unless there is `--location-trusted`.
-- What `-T -` has read from standard input cannot be sent a second time, for instance after a redirection. `curl` then fails with status 65.
-- With `--retry`, only the last answer is printed.
+- URL patterns such as `{a,b}` and `[1-9]` are not expanded.
+- The file `.curlrc` is not read.
+- Options that are not listed on this page are not supported, such as `-J`, `-K`, `-z`, `--cert`, `--help`, `--limit-rate` and `--resolve`.
+- `-H @file` is not supported.
+- Response headers are printed in alphabetical order, with names capitalized as in `Content-Type`.
+- After a redirect to another scheme, host, or port, such as from `http` to `https`, the cookies of `-b name=value` are not sent without `--location-trusted`.
+- `-T -` cannot send standard input again after a redirect or for a retry. `curl` then fails with status 65.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | The transfer was done. This is so even if the server answered with an error, except in the cases of status 22 |
+| 0 | Success. Without `-f`, this includes HTTP errors |
 | 1 | The protocol is not supported |
-| 2 | The options were wrong |
-| 3 | The URL is not valid |
-| 6 | The host was not found |
-| 7 | Nothing answers at the address |
-| 9 | The FTP server does not allow it, or there is no such directory |
-| 18 | Only a part arrived |
-| 22 | The server answered with an error, and there was `-f` or `--fail-with-body`, or `-C` wanted the rest of a file |
-| 23, 26 | A file could not be written, or not read |
-| 25 | The FTP server did not take the file |
-| 28 | The time was over |
-| 33 | The server cannot go on in the middle of the file |
-| 35, 60 | There was no encrypted connection, or the certificate is not valid |
-| 47 | There were too many redirections |
-| 52, 56 | The server sent nothing, or the connection was lost |
+| 2 | An option was invalid |
+| 3 | The URL is invalid |
+| 6 | The host name could not be resolved |
+| 7 | The connection failed |
+| 9 | The FTP server denied access, or the directory does not exist |
+| 18 | The transfer was incomplete |
+| 22 | The server returned an HTTP error, with `-f`, `--fail-with-body`, or `-C` |
+| 23 | The output could not be written |
+| 25 | The FTP upload failed |
+| 26 | A local file could not be read |
+| 28 | The transfer timed out |
+| 33 | The server does not support resuming a transfer |
+| 35 | The TLS connection failed |
+| 47 | There were too many redirects |
+| 52 | The server returned no data |
+| 56 | The connection was lost |
+| 60 | The certificate of the server could not be verified |
 | 65 | The data could not be sent again |
-| 67 | The user or the password was wrong, with FTP, or there was no terminal on which to ask for the password |
-| 78 | There is no such file, with FTP |
-| 130 | `^C` ended it |
+| 67 | The FTP login failed, or there was no terminal to prompt for a password |
+| 78 | The remote file does not exist, with FTP |
+| 130 | Interrupted by `^C` |
 
-With several URLs, the status is that of the last.
+With several URLs, the exit status is that of the last transfer.
 
-Some apps do not have this command. `help` lists it if it is there.
+## Availability
+
+Some apps do not have this command. `help` lists it if it is available.
 
 ## See Also
 
-- [wget](help:wget), which downloads files and tries again by itself
-- [cookies](help:cookies), which shows the cookies in a file
+- [wget](help:wget), which downloads files and retries automatically
+- [cookies](help:cookies), which lists the cookies in a file

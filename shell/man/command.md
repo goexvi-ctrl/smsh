@@ -1,29 +1,29 @@
 # command - run a builtin or a script, bypassing functions
 
-`command` runs a command even if there is a function with its name.
+`command` runs the named command or script, ignoring an alias or function of the same name.
 
 ```
 command name [argument ...]
 command -v name ...
 ```
 
-It looks for a builtin command first, and then for a script along `PATH`. A function or an alias does not count.
+`command` looks for a builtin command first, and then for a script in the directories in `PATH`. A name that contains a slash is the path of a script.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-v` | Runs nothing, and prints what each name stands for: the name itself for a function or a builtin, the file for a script, and for an alias the command that defines it. For a name that is nothing it prints nothing |
+| `-v` | Prints how the shell interprets each name, without running it: the name of a function or builtin command, the path of a script, or the definition of an alias. Prints nothing for an unknown name |
 
 ## Examples
 
-Write a function that has the name of a command, and uses it:
+Define a function that replaces a command and calls the original:
 
 ```
 cd() { command cd "$@" && ls; }
 ```
 
-Find out whether there is a command, as not every app has `more`:
+Test whether a command exists, as some apps do not have `more`:
 
 ```
 command -v more >/dev/null || alias more=cat
@@ -31,18 +31,16 @@ command -v more >/dev/null || alias more=cat
 
 ## Exit Status
 
-The status is that of the command, or
+The exit status is that of the command, or
 
 | Status | Meaning |
 |---|---|
-| 1 | With `-v`, one of the names is nothing that can be run |
-| 2 | The options were wrong |
-| 126 | There is a file with the name, but it is not a script |
-| 127 | There is no such command |
-
-Without a name, `command` does nothing, and the status is 0.
+| 1 | With `-v`, a name was not found |
+| 2 | An option was invalid |
+| 126 | A file with the name of the command was found, but it is not a script |
+| 127 | The command was not found |
 
 ## See Also
 
-- [type](help:type), which says it in words
-- [which](help:which), which does the same as `command -v`
+- [type](help:type), which describes each name in words
+- [which](help:which), which is the same as `command -v`

@@ -1,63 +1,63 @@
 # test - evaluate a conditional expression
 
-`test` compares strings, numbers and files. It prints nothing: its status says whether the expression is true.
+`test` evaluates an expression that compares strings or numbers, or tests the attributes of a file. It exits with status 0 if the expression is true, and 1 if it is not.
 
 ```
 test expression
 [ expression ]
 ```
 
-`[` is the same command, which needs a `]` as its last argument. Each part of the expression is an argument of its own, so there are blanks between all of them, also after the `[` and before the `]`. The `[[ ]]` of ksh does not exist in smsh.
+`[` is the same command, and requires a `]` as its last argument. Each operator and operand, and the `]`, is a separate argument, so there must be blanks between them. The `[[ ]]` of ksh is not supported.
 
 ## Strings
 
 | Expression | True if |
 |---|---|
-| `-n s`, or `s` alone | The string is not empty |
-| `-z s` | It is empty |
-| `a = b`, `a == b` | They are the same |
-| `a != b` | They differ |
-| `a \< b`, `a \> b` | The first sorts before the second, or after it, by bytes. Without the backslash it would be a redirection |
+| `-n s`, or `s` alone | The string `s` is not empty |
+| `-z s` | The string `s` is empty |
+| `a = b`, `a == b` | The strings are equal |
+| `a != b` | The strings are not equal |
+| `a \< b`, `a \> b` | `a` sorts before or after `b`, compared byte by byte. The backslash prevents a redirection |
 
-The sign `=` compares text and not patterns. For those there is the statement `case`.
+The `=` operator does not match patterns. Use [case](help:case) for that.
 
 ## Numbers
 
 | Expression | True if |
 |---|---|
-| `m -eq n`, `m -ne n` | They are equal, or not |
-| `m -lt n`, `m -le n` | The first is less, or less or equal |
-| `m -gt n`, `m -ge n` | The first is greater, or greater or equal |
+| `m -eq n`, `m -ne n` | The numbers are equal, or not equal |
+| `m -lt n`, `m -le n` | `m` is less than, or less than or equal to, `n` |
+| `m -gt n`, `m -ge n` | `m` is greater than, or greater than or equal to, `n` |
 
-They have to be whole numbers, in decimal: `010` is 10.
+The operands must be decimal integers.
 
 ## Files
 
 | Expression | True if |
 |---|---|
-| `-e file` | It exists |
+| `-e file` | The file exists |
 | `-f file` | It is a regular file |
 | `-d file` | It is a directory |
 | `-s file` | It is not empty |
 | `-L file`, `-h file` | It is a symbolic link |
-| `-r file`, `-w file`, `-x file` | Someone has the permission to read, write or execute it, who need not be you |
-| `-p`, `-S`, `-b`, `-c` | It is a pipe, a socket, a block device or a character device |
-| `a -nt b` | The first is newer, or only the first exists |
-| `a -ot b` | The first is older, or only the second exists |
-| `a -ef b` | Both names are of the same file |
+| `-r file`, `-w file`, `-x file` | Its mode grants read, write, or execute permission to anyone, not necessarily to the current user |
+| `-p`, `-S`, `-b`, `-c` | It is a pipe, a socket, a block device, or a character device |
+| `a -nt b` | File `a` is newer than `b`, or only `a` exists |
+| `a -ot b` | File `a` is older than `b`, or only `b` exists |
+| `a -ef b` | Both paths refer to the same file |
 
-All but `-L` and `-h` look at the file that a symbolic link leads to. `-t` exists, but is always false. `-G`, `-k`, `-O` and `-u` do not exist.
+All of these except `-L` and `-h` follow symbolic links. `-t` is always false. `-G`, `-k`, `-O` and `-u` are not supported.
 
-## Joining Expressions
+## Operators
 
 | Expression | True if |
 |---|---|
-| `! x` | The expression is false |
-| `x -a y` | Both are true |
-| `x -o y` | One of them is; `-a` goes before `-o` |
-| `\( x \)` | The expression is true. The parentheses need the backslash |
+| `! x` | `x` is false |
+| `x -a y` | Both `x` and `y` are true |
+| `x -o y` | Either `x` or `y` is true. `-a` has higher precedence |
+| `\( x \)` | `x` is true. Used for grouping |
 
-`[ x ] && [ y ]` says the same as `-a`. It is easier to read, and right for any string, also one such as `=` that looks like a part of the expression.
+Prefer `[ x ] && [ y ]` to `-a`, and `||` to `-o`. They are not ambiguous if an operand looks like an operator.
 
 ## Examples
 
@@ -67,16 +67,18 @@ if [ -f notes.txt ]; then cat notes.txt; fi
 [ "$answer" = yes ] && echo "fine"
 ```
 
-Put quotation marks around variables. If `answer` is empty, `[ $answer = yes ]` is `[ = yes ]`, which is an error.
+Quote variables. If `answer` is empty, `[ $answer = yes ]` becomes `[ = yes ]`, which is an error.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
 | 0 | The expression is true |
-| 1 | It is false, or there is none, or a part of it or the `]` is missing, or something is not a number, which gives a message |
-| 2 | There is something after the end of the expression |
+| 1 | The expression is false, missing, or incomplete, an operand is not an integer, or the `]` is missing |
+| 2 | There are additional arguments after the expression |
 
 ## See Also
 
-- [grep](help:grep), to look for a pattern in a text
+- [if](help:if) and [while](help:while), which use a condition
+- [case](help:case), which compares a word with patterns
+- [grep](help:grep), which searches text for a pattern

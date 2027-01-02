@@ -1,21 +1,27 @@
 # cfmt - reformat the comment at the start of the input
 
-`cfmt` fills the comment of a program, so that its lines have about the same length, and keeps the signs that make it a comment.
+`cfmt` reads and reformats one comment from standard input, and writes it to standard output. Any remaining text read is written verbatim to standard output.
 
 ```
 cfmt [-n width] [-d delimiter] <file
 ```
 
-It reads standard input, and takes no files. It changes only the comment at the start, and copies the rest as it is. `cfmt` is made for the editor vi, in which `!}cfmt` runs it on a part of the text.
+`cfmt` joins and breaks the lines of the comment so that they have about the same length, and starts each with the comment delimiter. The comment must start on the first line of the input. Otherwise, the whole input is written verbatim.
 
-`cfmt` knows comments that start with `//`, with `#`, or with `--` and a space. An empty line of the comment separates paragraphs. Text that is indented further, directives of Go such as `//go:build`, and a first line with `#!` stay as they are. Where two lines are joined after a full stop, `cfmt` puts two spaces. A comment between `/*` and `*/` is not changed.
+`cfmt` is designed for use in the editor vi. With the cursor at the start of a comment, type `!}cfmt` and Return. That sends the text up to the next empty line to `cfmt`, and replaces it with the output. Code that directly follows the comment is sent too, and is not changed.
+
+`cfmt` recognizes the delimiters `//`, `#`, and `--` followed by a space. Comments between `/*` and `*/` are not reformatted. Within the comment:
+
+- An empty comment line separates paragraphs.
+- Text with additional indentation, Go directives such as `//go:build`, and an initial `#!` line are not changed.
+- Two spaces follow a period where lines are joined.
 
 ## Options
 
 | Option | What it does |
 |---|---|
-| `-n width`, `--target=width` | Makes the lines at most this long, instead of 80, unless a word is longer |
-| `-d delimiter`, `--delim=delimiter` | Says what each line of the comment starts with, for languages that `cfmt` does not know, such as `-d %` |
+| `-n width`, `--target=width` | Sets the maximum line length. The default is 80. A longer word is not broken |
+| `-d delimiter`, `--delim=delimiter` | Sets the comment delimiter, for other languages, such as `-d %` |
 
 ## Examples
 
@@ -41,10 +47,10 @@ func Hello(name string) string {
 
 | Status | Meaning |
 |---|---|
-| 0 | All went well |
-| 1 | The width leaves no room for the text, the input could not be read or the output not written, or there was an argument |
-| 2 | The options were wrong |
+| 0 | Success |
+| 1 | The width is too small for the comment, the input could not be read, the output could not be written, or there was an argument |
+| 2 | An option was invalid |
 
 ## See Also
 
-- [fmt](help:fmt), for plain text
+- [fmt](help:fmt), which reformats plain text

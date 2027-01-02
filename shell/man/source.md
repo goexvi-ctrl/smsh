@@ -1,23 +1,23 @@
 # source - run a script in the current shell
 
-`source` runs the commands in a file as if they had been typed here. The variables, functions, aliases and options that the file sets, and the directory it changes to, stay.
+`source` runs the commands in a file as if they had been typed into the current shell. Changes that the file makes to variables, functions, aliases, options, and the current directory persist.
 
 ```
 source file [argument ...]
 . file [argument ...]
 ```
 
-The command `.` is the same, under the name that every shell has for it, and so the usual one in scripts. Error messages have that name too.
+The command `.` is the same as `source`, and is more portable. Error messages begin with `.` for both.
 
-The file is the path of a text file, which needs no `#!` line. It is looked for in the current directory, and not along `PATH`.
+The file does not need a `#!` line. `source` does not search `PATH` for it.
 
-With arguments, `$1`, `$2` and the rest are those while the file runs, and the old ones after it. Without any, the file sees the arguments of the shell, and a `set --` or `shift` in it changes them.
+Arguments replace the positional parameters while the file runs. Without arguments, the file uses those of the current shell, and can change them with `set` or `shift`.
 
-`return` ends the file. `exit` ends the shell that runs it, and not only the file.
+`return` terminates the file. `exit` terminates the shell that runs it.
 
 ## Examples
 
-Read the startup file again after a change:
+Read the startup file again after changing it:
 
 ```
 . ~/.smshrc
@@ -35,17 +35,21 @@ say hello
 
 ## Other Ways to Run a Script
 
-| Written | What happens |
+| Command | Where the script runs |
 |---|---|
-| `. ./tidy.sh` | It runs in this shell, and sees its aliases |
-| `tidy` | It runs in this shell too, but `exit` ends only the script, which has options, aliases and an `EXIT` trap of its own. The file has to start with `#!` and the name of a shell, and is looked for along `PATH` |
-| `sh tidy.sh` | It runs in a new shell, and changes nothing in this one |
+| `. ./tidy.sh` | In the current shell, with its aliases and options |
+| `tidy` | In the current shell, but with its own aliases, options, and `EXIT` trap. `exit` terminates only the script. The file must start with a `#!` line that names a shell, and is found along `PATH` |
+| `sh tidy.sh` | In a new shell, which cannot affect the current one |
 
 ## Exit Status
 
-The status is that of the last command that ran, or the one given to `return`, and 0 if the file has no commands. It is 1 if there was no name, or the file could not be read, or is not valid as a script. Then nothing in it has run.
+| Status | Meaning |
+|---|---|
+| 0 | The file contains no commands |
+| 1 | No file was named, or it could not be read or contains a syntax error. No command was run |
+| other | The status of the last command, or the one given to `return` |
 
 ## See Also
 
 - [sh](help:sh), which runs a script in a new shell
-- [return](help:return), which ends the file
+- [return](help:return), which terminates the file

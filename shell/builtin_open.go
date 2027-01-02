@@ -31,7 +31,7 @@ type Opener interface {
 // command. Like RegisterBuiltin it is for all shells, and to be called before
 // starting any.
 func RegisterOpener(o Opener) {
-	reg("open", "show files, or open links", func(s *Shell, sio *IO, args []string) int {
+	reg("open", "open files or URLs in the app", func(s *Shell, sio *IO, args []string) int {
 		rest, ok := parseFlags("open", &struct{}{}, args, sio)
 		if !ok {
 			return 2

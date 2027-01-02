@@ -1,12 +1,12 @@
 # type - describe a command name
 
-`type` says what each name would run.
+`type` prints how the shell interprets each name when it is used as a command.
 
 ```
 type name ...
 ```
 
-It looks in the order in which the shell does: aliases, functions, builtin commands, and then the scripts along `PATH`. Words of the language such as `if` are not found.
+Names are looked up in the order that the shell uses: aliases, functions, builtin commands, and then scripts in the directories in `PATH`. Reserved words such as `if` are not found. There are no options.
 
 ## Examples
 
@@ -14,7 +14,7 @@ It looks in the order in which the shell does: aliases, functions, builtin comma
 type cd ll greet nosuch
 ```
 
-If `ll` is an alias and `greet` a script in your `bin`, that prints something like
+If `ll` is an alias and `greet` is a script in `~/bin`, this prints
 
 ```
 cd is a shell builtin
@@ -23,18 +23,16 @@ greet is /home/me/bin/greet.sh
 nosuch: not found
 ```
 
-The last line is an error message, and goes to standard error.
+The last line is an error message, and is written to standard error.
 
 ## Exit Status
 
 | Status | Meaning |
 |---|---|
-| 0 | All names were found |
-| 1 | One of them was not |
-
-There are no options: what starts with a `-` is a name too.
+| 0 | Success |
+| 1 | A name was not found |
 
 ## See Also
 
-- [which](help:which), which prints only the file or the name
-- [command](help:command), which runs a builtin or a script although there is a function with its name
+- [which](help:which), which prints only the path or the name
+- [command](help:command), which runs a command, ignoring aliases and functions
