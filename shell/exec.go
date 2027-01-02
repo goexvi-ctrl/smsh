@@ -311,6 +311,10 @@ func (s *Shell) runCommand(cmd Command, sio *IO) error {
 						return s.expandFail(err, nio)
 					}
 					if matchPat(pat, val) {
+						// The commands still see the $? from before the case.
+						if len(item.Body.AndOrs) == 0 {
+							s.status = 0
+						}
 						return s.runList(item.Body, nio)
 					}
 				}
