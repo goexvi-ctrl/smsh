@@ -42,8 +42,16 @@ func openPTY(t *testing.T) (master, tty *os.File) {
 	return master, tty
 }
 
-// telnet at a real terminal, whose kernel does what a host's ModeTerminal does.
-func TestTelnetAtTerminal(t *testing.T) {
+// A session is smsh at a terminal of its own.
+type session struct {
+	t           *testing.T
+	cmd         *exec.Cmd
+	master, tty *os.File
+	scr         *screen
+}
+
+func newSession(t *testing.T) *session {
+	t.Helper()
 	bin := filepath.Join(t.TempDir(), "smsh")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -57,24 +65,76 @@ func TestTelnetAtTerminal(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer cmd.Process.Kill()
-	before, _ := unix.IoctlGetTermios(int(tty.Fd()), getTermios)
-	scr := &screen{}
-	go io.Copy(scr, master)
-	shows := func(text string) { // at the end; then it starts anew
-		t.Helper()
-		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-			scr.mu.Lock()
-			if strings.HasSuffix(scr.b.String(), text) {
-				scr.b.Reset()
-				scr.mu.Unlock()
-				return
-			}
-			scr.mu.Unlock()
+	t.Cleanup(func() { cmd.Process.Kill() })
+	s := &session{t, cmd, master, tty, &screen{}}
+	go io.Copy(s.scr, master)
+	return s
+}
+
+// shows waits until text is at the end of the screen, and clears it.
+func (s *session) shows(text string) {
+	s.t.Helper()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+		s.scr.mu.Lock()
+		if strings.HasSuffix(s.scr.b.String(), text) {
+			s.scr.b.Reset()
+			s.scr.mu.Unlock()
+			return
 		}
-		t.Fatalf("the screen shows %q, want %q", scr.b.String(), text)
+		s.scr.mu.Unlock()
 	}
-	types := func(keys string) { io.WriteString(master, keys) }
+	s.scr.mu.Lock()
+	defer s.scr.mu.Unlock()
+	s.t.Fatalf("the screen shows %q, want %q", s.scr.b.String(), text)
+}
+
+// types sends keys.
+func (s *session) types(keys string) { io.WriteString(s.master, keys) }
+
+// man asks a terminal that can show pages, and one that cannot.
+func TestManAtTerminal(t *testing.T) {
+	s := newSession(t)
+	const question = "\x1b]7717;man;ls\a\x1b[c"
+	s.shows("$ ")
+	before, _ := unix.IoctlGetTermios(int(s.tty.Fd()), getTermios)
+	s.types("man ls; echo hello world\r")
+	s.shows(question)
+	s.types("#MAN OK NAM#\r\x1b[?65;1c")
+	s.shows("hello world\r\n$ ")
+
+	// A pasted text goes on after the answer.
+	s.types("man ls\recho one\recho two\r")
+	s.shows(question)
+	s.types("#MAN OK NAM#\r\x1b[?65;1cecho three\r")
+	s.shows("$ one\r\n$ two\r\n$ three\r\n$ ")
+
+	s.types("man ls\r")
+	s.shows(question)
+	s.types("\x1b[?1;2c")
+	s.shows("--More--\x1b[m")
+	s.types("q")
+	s.shows("$ ")
+
+	s.types("man ls\r")
+	s.shows(question)
+	s.types("\x03")
+	s.shows("$ ")
+	s.types("echo $?\r")
+	s.shows("130\r\n$ ")
+	after, _ := unix.IoctlGetTermios(int(s.tty.Fd()), getTermios)
+	if before.Lflag != after.Lflag || before.Cc != after.Cc {
+		t.Errorf("the terminal was %+v, and is %+v", before, after)
+	}
+	s.types("exit\r")
+	s.cmd.Wait()
+}
+
+// telnet at a real terminal, whose kernel does what a host's ModeTerminal does.
+func TestTelnetAtTerminal(t *testing.T) {
+	s := newSession(t)
+	cmd, master, tty, shows := s.cmd, s.master, s.tty, s.shows
+	before, _ := unix.IoctlGetTermios(int(tty.Fd()), getTermios)
+	types := s.types
 	lflag := func(on, off uint64) {
 		t.Helper()
 		for range 1000 {

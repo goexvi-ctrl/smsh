@@ -393,6 +393,19 @@ The pages are in a small part of Markdown, which [the page of
 writes to your `Terminal` and there is a command `more`, and otherwise prints them at once.
 `shell.UnregisterBuiltin("man")` takes the command away.
 
+`man` can also ask the terminal to show a page.  The program `smsh` does, and so does an
+app whose `Terminal` is a `shell.QueryTerminal`, with a method `Unread` that puts back
+what the user typed while `man` waited for the answer.  For `man grep`, it writes this to
+the terminal, where `ESC [ c` asks for the device attributes:
+
+    ESC ] 7717 ; man;grep BEL  ESC [ c
+
+The terminal answers as if the user had typed `#MAN OK NAM#` and a return if it shows the
+page, or `#MAN NONE NAM#` and a return if it does not, and then sends its attributes,
+`ESC [ ? ... c`.  Another terminal sends only these, and `man` prints the page.  If
+nothing arrives for 3 seconds, `man` prints the page too, and that shell does not ask again.
+`man` does not ask if its output is not the terminal, with `-w`, or for the path of a file.
+
 An app that can show Markdown can show the pages itself.  `shell.ManualPage("grep")`
 returns the Markdown of the page that `man grep` prints, and `shell.ManualPages()` the
 names of all pages.  The pages of `addfolder`, `open`, `pbcopy` and `pbpaste` are there
@@ -591,6 +604,7 @@ describes all of it, with examples, and lists the differences from ksh.
     shell/shell.go         shell state (variables, functions, options)
     shell/builtin*.go      the builtin commands
     shell/manpage.go       turns a manual page into text
+    shell/showpage.go      asks the terminal to show a manual page
     shell/man/             the manual pages; those of netcmd are in shell/netcmd/man
     shell/netcmd/          cookies, curl, ftp, telnet and wget, which a host
                            registers

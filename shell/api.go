@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"sync/atomic"
 )
 
 // Options are the shell option flags, corresponding to the set builtin.
@@ -190,9 +191,27 @@ type CloudSigner interface {
 	CloudSign() string
 }
 
+// A QueryTerminal is a Terminal that man can ask to show a manual page in its own way,
+// as iPadSSH does. It is for a terminal emulator, and for a program that runs at one:
+// the question, ESC ] 7717 ; man;NAME BEL ESC [ c, is written to the screen, and another
+// screen could show it as text. man reads the answer from Keys, as if it had been typed:
+// #MAN OK NAM# or #MAN NONE NAM#, and a return, if the terminal knows the question, and
+// then in any case its device attributes, ESC [ ? ... c.
+//
+// release has to make a Read of the keys that waits fail, as man does not wait for
+// long.
+type QueryTerminal interface {
+	Terminal
+
+	// Unread puts back p, which was read from the keys of Keys but is not for the
+	// command: what was typed while it waited for the answer. Whoever reads next
+	// gets it, before anything else. It is called before release.
+	Unread(p []byte)
+}
+
 // SetTerminal gives the shell a terminal, or with nil takes it away. Without
 // one, as at first, more copies its input like cat.
-func (s *Shell) SetTerminal(t Terminal) { s.term = t }
+func (s *Shell) SetTerminal(t Terminal) { s.term, s.mute = t, &atomic.Bool{} }
 
 // Terminal returns what SetTerminal gave the shell, or nil. A builtin that is to
 // read a password, or to draw on the screen, needs it.

@@ -45,6 +45,14 @@ var pageNames = map[string]string{
 // manuals are where man looks for a page, in this order.
 var manuals []fs.FS
 
+// pageOf returns the name of the page of a command or reserved word, if it has one.
+func pageOf(name string) string {
+	if page, ok := pageNames[name]; ok {
+		return page
+	}
+	return name
+}
+
 // RegisterManual tells man where there are manual pages, besides those of this
 // package: in the top directory of pages, which can be os.DirFS of a directory or
 // an embed.FS. The page called name is the file name.md, except for
@@ -80,6 +88,7 @@ func biMan(s *Shell, sio *IO, args []string) int {
 		}
 	}
 
+	onScreen := s.term != nil && s.term.Is(rawWriter(sio.out))
 	status := 0
 	var pages []string
 	for _, name := range names {
@@ -88,6 +97,10 @@ func biMan(s *Shell, sio *IO, args []string) int {
 			status = errf(sio, "man", "no page for %s", name)
 		} else if err != nil {
 			status = errf(sio, "man", "%s: %s", name, pathErr(err))
+		} else if onScreen && opts.Width == "" && !strings.Contains(name, "/") && s.showPage(sio.out, pageOf(name)) {
+			// The terminal has it, and man does not wait until the user has read it.
+		} else if onScreen && s.ctx.Err() != nil {
+			return statusInterrupted
 		} else {
 			pages = append(pages, renderPage(strings.TrimSuffix(path.Base(name), ".md"), src, width))
 		}
@@ -98,7 +111,7 @@ func biMan(s *Shell, sio *IO, args []string) int {
 	text := strings.Join(pages, "\n\n")
 
 	// A host without more shows its text in a view that scrolls.
-	if more := builtinTab["more"]; more != nil && s.term != nil && s.term.Is(rawWriter(sio.out)) {
+	if more := builtinTab["more"]; more != nil && onScreen {
 		return max(status, more.fn(s, &IO{in: strings.NewReader(text), out: sio.out, err: sio.err}, nil))
 	}
 	out := &textOut{sio: sio, cmd: "man"}
@@ -136,9 +149,7 @@ func ManualPage(name string) (string, error) {
 	if strings.Contains(name, "/") {
 		return "", fs.ErrNotExist
 	}
-	if page, ok := pageNames[name]; ok {
-		name = page
-	}
+	name = pageOf(name)
 	for _, pages := range manuals {
 		src, err := fs.ReadFile(pages, name+".md")
 		if !errors.Is(err, fs.ErrNotExist) {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 
@@ -25,6 +26,7 @@ type terminal struct {
 	mu      sync.Mutex
 	stop    chan struct{} // closed at an interrupt
 	latest  chan struct{} // closed when there is a later Read, or nil
+	back    []byte        // put back by unread
 	reading sync.Mutex    // held by Read, for the fields below
 	asked   bool
 	rest    input
@@ -87,6 +89,11 @@ func (t *terminal) read(p []byte, gone chan struct{}) (int, error) {
 		return 0, errReleased
 	default:
 	}
+	t.mu.Lock()
+	if len(t.back) > 0 {
+		t.rest.data, t.back = append(t.back, t.rest.data...), nil
+	}
+	t.mu.Unlock()
 	if len(t.rest.data) == 0 && t.rest.err == nil {
 		if !t.asked {
 			t.asked = true
@@ -111,6 +118,13 @@ func (t *terminal) read(p []byte, gone chan struct{}) (int, error) {
 	err := t.rest.err
 	t.rest.err = nil // ^D is not the end of a terminal
 	return 0, err
+}
+
+// unread has the next Read return p first.
+func (t *terminal) unread(p []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.back = append(slices.Clone(p), t.back...)
 }
 
 // interrupt makes each Read that is waiting return shell.ErrInterrupted.
@@ -172,6 +186,21 @@ func (c *console) Keys() (io.Reader, func(), error) {
 		t.Cc[unix.VSUSP], t.Cc[unix.VQUIT] = disabledKey, disabledKey
 	})
 }
+
+// Unread puts back what was read from Keys. The terminal has not shown it, and what it
+// has of a line that is not complete can no longer be corrected. Without a repl only a
+// later command that takes the keyboard gets it, and not one that reads standard input.
+func (c *console) Unread(p []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.repl != nil {
+		c.repl.unread(p)
+	} else if c.tty != nil {
+		c.tty.unread(p)
+	}
+}
+
+var _ shell.QueryTerminal = (*console)(nil)
 
 // Input is Keys for telnet.
 func (c *console) Input(m shell.Mode) (io.Reader, func(), error) {

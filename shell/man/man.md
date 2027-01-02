@@ -8,6 +8,8 @@ man [-w columns] name ...
 
 Several pages are shown one after another. In a terminal, `man` shows the text a screen at a time, like the command [more](more.md): Space moves forward, `b` moves back, `/` searches, `h` lists the other keys, and `q` quits. If the output is not a terminal, or the command `more` is not available, `man` writes the pages to standard output.
 
+Some terminals, such as iPadSSH, can show manual pages themselves. In such a terminal, `man` has the terminal show each page, and does not wait until the page is closed. With the option `-w`, or if the name is the path of a file, `man` prints the page instead.
+
 ## Options
 
 | Option | What it does |

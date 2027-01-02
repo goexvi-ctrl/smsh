@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // IO carries the standard streams for a command.
@@ -56,7 +57,8 @@ type Shell struct {
 	base         context.Context // of the shell (SetContext), and so of its background jobs
 	ctx          context.Context // of the command being run
 	running      *running
-	term         Terminal // or nil
+	term         Terminal     // or nil
+	mute         *atomic.Bool // term does not answer questions; shared with copies of the shell
 }
 
 func New() *Shell {
@@ -71,6 +73,7 @@ func New() *Shell {
 		base:     context.Background(),
 		ctx:      context.Background(),
 		running:  &running{},
+		mute:     &atomic.Bool{},
 	}
 	for _, kv := range os.Environ() {
 		if eq := strings.IndexByte(kv, '='); eq > 0 {
@@ -123,6 +126,7 @@ func (s *Shell) clone() *Shell {
 		ctx:         s.ctx,
 		running:     s.running,
 		term:        s.term,
+		mute:        s.mute,
 	}
 	if len(s.frames) > 0 {
 		n.frames = []frame{{}} // local still works, and the end of the copy undoes it
