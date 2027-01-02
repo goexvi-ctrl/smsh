@@ -97,7 +97,7 @@ func biMan(s *Shell, sio *IO, args []string) int {
 			status = errf(sio, "man", "no page for %s", name)
 		} else if err != nil {
 			status = errf(sio, "man", "%s: %s", name, pathErr(err))
-		} else if onScreen && opts.Width == "" && !strings.Contains(name, "/") && s.showPage(sio.out, pageOf(name)) {
+		} else if onScreen && s.opts.Manview && opts.Width == "" && !strings.Contains(name, "/") && s.showPage(sio.out, pageOf(name)) {
 			// The terminal has it, and man does not wait until the user has read it.
 		} else if onScreen && s.ctx.Err() != nil {
 			return statusInterrupted

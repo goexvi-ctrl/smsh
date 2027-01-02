@@ -20,11 +20,12 @@ A `-` sets an option, and a `+` unsets it.
 | `-f`, `-o noglob` | Disables the expansion of file name patterns |
 | `-u`, `-o nounset` | Treats the expansion of an unset variable as an error |
 | `-x`, `-o xtrace` | Prints each command to standard error before it runs, prefixed with a `+` |
+| `-o manview` | Makes [man](man.md) ask the terminal to show each page itself |
 | `-o pipefail` | Returns a failure status from a pipeline if any command in it fails, not only the last |
 | `-o` alone | Lists the options and their state |
 | `+o` alone | Prints commands that restore the current options |
 
-The variable `$-` contains the letters of the options that are set. A script run by name or with `sh` starts with all options unset, and its changes do not affect the calling shell. A file run with [source](source.md) shares the options of the shell.
+The variable `$-` contains the letters of the options that are set. An app can start its shell with options set, as iPadSSH can with `manview`. A script run by name or with `sh` starts with all options unset, and its changes do not affect the calling shell. A file run with [source](source.md) shares the options of the shell.
 
 At the prompt, `set -e` exits the interactive shell when a command fails.
 

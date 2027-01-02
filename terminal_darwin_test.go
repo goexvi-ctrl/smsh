@@ -14,6 +14,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/goexvi-ctrl/smsh/shell"
 )
 
 // openPTY returns the two ends of a new terminal.
@@ -91,12 +93,25 @@ func (s *session) shows(text string) {
 // types sends keys.
 func (s *session) types(keys string) { io.WriteString(s.master, keys) }
 
+// manTrue is what man true prints at a terminal.
+func manTrue(t *testing.T) string {
+	var out strings.Builder
+	if shell.New().Run("man true", shell.NewIO(nil, &out, &out)) != 0 {
+		t.Fatal(out.String())
+	}
+	return strings.ReplaceAll(out.String(), "\n", "\r\n")
+}
+
 // man asks a terminal that can show pages, and one that cannot.
 func TestManAtTerminal(t *testing.T) {
 	s := newSession(t)
 	const question = "\x1b]7717;man;ls\a\x1b[c"
 	s.shows("$ ")
 	before, _ := unix.IoctlGetTermios(int(s.tty.Fd()), getTermios)
+	s.types("man true\r") // without asking, unless told to
+	s.shows("man true\r\n" + manTrue(t) + "$ ")
+	s.types("set -o manview\r")
+	s.shows("$ ")
 	s.types("man ls; echo hello world\r")
 	s.shows(question)
 	s.types("#MAN OK NAM#\r\x1b[?65;1c")

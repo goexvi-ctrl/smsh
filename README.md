@@ -33,8 +33,8 @@ It runs on macOS, Linux and iOS. It does not build on Windows.
     smsh -c 'command'         # run a one-liner
     smsh < script.sh          # run a script from stdin
 
-Shell options: `-e` (errexit), `-x` (xtrace), `-u` (nounset), `-f` (noglob) and
-`-o pipefail`, also settable at runtime with `set -e` etc.
+Shell options: `-e` (errexit), `-x` (xtrace), `-u` (nounset), `-f` (noglob),
+`-o pipefail` and `-o manview`, also settable at runtime with `set -e` etc.
 
 Run `help` inside the shell for the full list of builtins.
 
@@ -64,7 +64,7 @@ Main entry points:
     sh.REPL(io)                       interactive loop with $PS1/$PS2
     sh.LineREPL()                     the same, fed one line at a time
     sh.Complete(line)                 what a tab at the end of line can add
-    sh.SetOptions / sh.Options        the -e -x -u -f flags and pipefail
+    sh.SetOptions / sh.Options        the -e -x -u -f flags, manview, pipefail
     sh.SetArgs / sh.Args              $0 and the positional parameters
     sh.Var / SetVar / Export / Unset  shell variables
     sh.Status / sh.Exited             result of the last run
@@ -114,7 +114,10 @@ After `shell.New()`, and before the first command:
    pages](#paging), or on which `ls` is to [mark files that are not
    downloaded](#files-in-icloud).
 
-5. **`RunStartup`,** which runs `~/.smshrc`.  Without it the user's `PATH`,
+5. **`SetOptions`,** if the shell is to start with [`man` asking the
+   terminal](#manual-pages) to show pages.
+
+6. **`RunStartup`,** which runs `~/.smshrc`.  Without it the user's `PATH`,
    aliases and functions are missing.
 
 ### Running commands
@@ -393,10 +396,18 @@ The pages are in a small part of Markdown, which [the page of
 writes to your `Terminal` and there is a command `more`, and otherwise prints them at once.
 `shell.UnregisterBuiltin("man")` takes the command away.
 
-`man` can also ask the terminal to show a page.  The program `smsh` does, and so does an
-app whose `Terminal` is a `shell.QueryTerminal`, with a method `Unread` that puts back
-what the user typed while `man` waited for the answer.  For `man grep`, it writes this to
-the terminal, where `ESC [ c` asks for the device attributes:
+`man` can also ask the terminal to show a page, if the option `manview` is set.  It is off
+unless the app or the user sets it.  In an app, this takes two things:
+
+* A `Terminal` that is a `shell.QueryTerminal`, with a method `Unread` that puts back what
+  the user typed while `man` waited for the answer.  The program `smsh` has one.
+* `sh.SetOptions(shell.Options{Manview: true})`, before `RunStartup`, so that the user can
+  turn it off in `.smshrc` with `set +o manview`.
+
+Scripts start without the option, so `man` prints there.
+
+For `man grep`, it writes this to the terminal, where `ESC [ c` asks for the device
+attributes:
 
     ESC ] 7717 ; man;grep BEL  ESC [ c
 

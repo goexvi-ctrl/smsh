@@ -8,7 +8,7 @@ man [-w columns] name ...
 
 Several pages are shown one after another. In a terminal, `man` shows the text a screen at a time, like the command [more](more.md): Space moves forward, `b` moves back, `/` searches, `h` lists the other keys, and `q` quits. If the output is not a terminal, or the command `more` is not available, `man` writes the pages to standard output.
 
-Some terminals, such as iPadSSH, can show manual pages themselves. In such a terminal, `man` has the terminal show each page, and does not wait until the page is closed. With the option `-w`, or if the name is the path of a file, `man` prints the page instead.
+If the shell option `manview` is set, `man` first asks the terminal to show each page itself, as iPadSSH can. It does not wait until the page is closed. If the terminal cannot show the page, `man` prints it. With `-w`, or if the name is the path of a file, `man` prints the page without asking.
 
 ## Options
 
@@ -36,6 +36,12 @@ Search it for a word:
 
 ```
 man man | grep -i width
+```
+
+Have the terminal show pages if it can, for example in `.smshrc` on a server that is used from iPadSSH:
+
+```
+set -o manview
 ```
 
 ## Files
@@ -135,4 +141,5 @@ Other Markdown, such as HTML tags, is printed as it is. `man` does not report er
 
 ## See Also
 
+- [set](set.md), which sets the option `manview`
 - [help](help.md), which lists the builtin commands

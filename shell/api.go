@@ -35,6 +35,11 @@ type Options struct {
 	// Pipefail: a pipeline has the status of the last command in it that
 	// failed. It has no letter, only the name pipefail.
 	Pipefail bool
+
+	// Manview: man asks a QueryTerminal to show a page, instead of printing it. It
+	// has no letter either. A host whose terminal can do that sets it, before
+	// RunStartup, so that the user can turn it off in .smshrc.
+	Manview bool
 }
 
 // optionNames are the names for set -o, in order, with their letters.
@@ -42,7 +47,7 @@ var optionNames = []struct {
 	name   string
 	letter rune // or 0
 }{
-	{"errexit", 'e'}, {"noglob", 'f'}, {"nounset", 'u'}, {"pipefail", 0}, {"xtrace", 'x'},
+	{"errexit", 'e'}, {"manview", 0}, {"noglob", 'f'}, {"nounset", 'u'}, {"pipefail", 0}, {"xtrace", 'x'},
 }
 
 // Set turns the option with a name, such as "errexit", on or off, as set -o
@@ -60,6 +65,8 @@ func (o *Options) flag(name string) *bool {
 	switch name {
 	case "errexit":
 		return &o.Errexit
+	case "manview":
+		return &o.Manview
 	case "noglob":
 		return &o.Noglob
 	case "nounset":
@@ -192,7 +199,7 @@ type CloudSigner interface {
 }
 
 // A QueryTerminal is a Terminal that man can ask to show a manual page in its own way,
-// as iPadSSH does. It is for a terminal emulator, and for a program that runs at one:
+// as iPadSSH does, if the option Manview is set. It is for a terminal emulator, and for a program that runs at one:
 // the question, ESC ] 7717 ; man;NAME BEL ESC [ c, is written to the screen, and another
 // screen could show it as text. man reads the answer from Keys, as if it had been typed:
 // #MAN OK NAM# or #MAN NONE NAM#, and a return, if the terminal knows the question, and

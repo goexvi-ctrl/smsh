@@ -1604,7 +1604,7 @@ These features of ksh are not supported:
 | `2 ** 3`, fractions | None |
 | `select`, `print`, `time`, `jobs` | None. Use `echo` or `printf` for `print` |
 | `;&` in `case` | None |
-| `set -o name` | Only `errexit`, `noglob`, `nounset`, `pipefail` and `xtrace` |
+| `set -o name` | Only `errexit`, `manview`, `noglob`, `nounset`, `pipefail` and `xtrace` |
 
 `(( ))` is parsed as two nested subshells. `((n++))` therefore reports that the command
 `n++` is not found, and does not change `n`. A `>` in the expression is a redirection, which

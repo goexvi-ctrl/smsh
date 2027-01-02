@@ -86,6 +86,7 @@ func (a *askedTerm) run(src string) string {
 	a.interrupt = sh.Interrupt
 	a.asked, a.back = nil, ""
 	a.screen.Reset()
+	sh.SetOptions(Options{Manview: true})
 	sh.Run(src, NewIO(eofReader{}, a, a))
 	if a.inUse && a.gone != nil {
 		a.t.Errorf("%s: the keyboard is not released", src)
@@ -126,6 +127,10 @@ func TestManAsks(t *testing.T) {
 		}, "ls grep", title("ls"), ""},
 		{"man nosuch ls; echo $?", always(ok, attrs), "ls", "man: no page for nosuch\n1\n", ""},
 		{"(man ls); { man ls; }", always(ok, attrs), "ls ls", "", ""},
+		{"set +o manview; man ls; set -o manview; man if", always(ok, attrs), "if", title("ls"), ""},
+		// A script starts without the option.
+		{"smsh -c 'man ls'", always(ok, attrs), "", title("ls"), ""},
+		{"smsh -o manview -c 'man ls'", always(ok, attrs), "ls", "", ""},
 		// The text is wanted.
 		{"man -w 70 ls", always(ok, attrs), "", title("ls"), ""},
 		{"man ls | head -n 1", always(ok, attrs), "", title("ls"), ""},
